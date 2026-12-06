@@ -430,7 +430,10 @@ class TextAdventure(BaseCog):
 
             @discord.ui.button(label="❌", style=discord.ButtonStyle.danger)
             async def close(self, __, interaction: discord.Interaction):
-                await interaction.message.delete()
+                # Deleted through the interaction: the bot needs no access to
+                # the channel for that, unlike with interaction.message.delete().
+                await interaction.response.defer()
+                await interaction.delete_original_response()
 
         view = ShipPaginator(ctx.author.id)
         await ctx.respond(embed=get_embed(0), view=view)

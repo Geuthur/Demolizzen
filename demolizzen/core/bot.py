@@ -23,6 +23,16 @@ from demolizzen.core.command_scope import CommandScope
 from demolizzen.core.openapi import OpenAPI
 from demolizzen.services import guilds
 
+MISSING_PERMISSIONS = (
+    "I am missing permissions for this here. Please ask a server admin to check "
+    "my permissions in this channel, `/guild perms_guild` shows what I need."
+)
+
+
+def _original(exception: Exception) -> Exception:
+    """The error a command raised, without py-cord's wrapper around it."""
+    return getattr(exception, "original", exception)
+
 
 class Demolizzen(commands.Bot):
     """The Demolizzen bot.
@@ -366,6 +376,14 @@ class Demolizzen(commands.Bot):
             await self.send_resp(context, exception)
         elif isinstance(exception, discord.errors.CheckFailure):
             pass  # Silently ignore these errors.
+        elif isinstance(_original(exception), discord.Forbidden):
+            self._log_missing_access(
+                _original(exception),
+                where=f"command {getattr(getattr(context, 'command', None), 'qualified_name', None)}",
+                guild=getattr(context, "guild", None),
+                channel=getattr(context, "channel", None),
+            )
+            await self._safe_respond(context, MISSING_PERMISSIONS, ephemeral=True)
         else:  # Catch everything, and close out the interactions gracefully.
             cmd_name = getattr(
                 getattr(context, "command", None), "qualified_name", None
@@ -391,6 +409,73 @@ class Demolizzen(commands.Bot):
                 "Something Went Wrong, Please try again Later.",
                 ephemeral=True,
             )
+
+    async def on_view_error(
+        self, error: Exception, item: discord.ui.Item, interaction: discord.Interaction
+    ) -> None:
+        """Answer a failed button or select of any view.
+
+        py-cord calls this for every view without an ``on_error`` of its own.
+        Its default only prints the traceback, and the user sees "This
+        interaction failed".
+        """
+        await self._interaction_error(
+            error,
+            interaction,
+            where=f"view {type(interaction.view).__name__} "
+            f"item {getattr(item, 'label', None) or type(item).__name__}",
+        )
+
+    async def on_modal_error(
+        self, error: Exception, interaction: discord.Interaction
+    ) -> None:
+        """Answer a failed modal, like :meth:`on_view_error` does for views."""
+        await self._interaction_error(
+            error, interaction, where=f"modal {type(interaction.modal).__name__}"
+        )
+
+    async def _interaction_error(
+        self, error: Exception, interaction: discord.Interaction, where: str
+    ) -> None:
+        if isinstance(error, discord.Forbidden):
+            self._log_missing_access(
+                error,
+                where=where,
+                guild=interaction.guild,
+                channel=interaction.channel,
+            )
+            await self._safe_reply(interaction, MISSING_PERMISSIONS)
+            return
+        trace = "".join(
+            traceback.format_exception(type(error), error, error.__traceback__)
+        )
+        self.logger.error(
+            f"Interaction failed in {where} "
+            f"user={getattr(interaction.user, 'id', None)} guild={interaction.guild_id}\n"
+            f"{trace}"
+        )
+        await self._safe_reply(
+            interaction, "Something Went Wrong, Please try again Later."
+        )
+
+    def _log_missing_access(self, error: discord.Forbidden, where, guild, channel):
+        """One line instead of a traceback: the bot lacks a permission there."""
+        self.logger.warning(
+            f"Missing permissions in {where}: guild={getattr(guild, 'id', None)} "
+            f"channel={getattr(channel, 'id', None)} code={error.code} {error.text}"
+        )
+
+    @staticmethod
+    async def _safe_reply(interaction: discord.Interaction, content: str) -> None:
+        """Answer an interaction privately, whether it was answered already or not."""
+        try:
+            if interaction.response.is_done():
+                await interaction.followup.send(content=content, ephemeral=True)
+            else:
+                await interaction.response.send_message(content=content, ephemeral=True)
+        except discord.HTTPException:
+            # Expired, already answered or not allowed either: nothing left to say.
+            return
 
     async def on_guild_join(self, guild: discord.Guild):
         try:
