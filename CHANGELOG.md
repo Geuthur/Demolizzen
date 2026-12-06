@@ -17,6 +17,8 @@ Section Order:
 - `/mission start`: a mission that an older version of the bot had left waiting without its "active" mark could neither be reported ("already reported" on the first click) nor cancelled; a mission now waits for its report as long as it has a payout
 - Mission buttons failed with "Missing Access" in channels the bot cannot see: they stayed clickable and every further click said "already reported"; the click is now answered through the interaction itself
 - `/mission start`: a mission was settled by itself when the pilot had not chosen within 20 seconds; nothing is decided for the pilot any more, there are two minutes to choose, and a message that timed out says to use `/mission start` again
+- Buttons, menus, modals and commands that failed because the bot lacks a permission in the channel (e.g. "Missing Access") showed "This interaction failed" and logged a traceback; the user is now told that the bot is missing permissions
+- The ❌ button of the `/mission price` and `/shop price` lists failed in channels the bot cannot see; the message is now deleted through the interaction
 
 ## [3.0.0] - 2026-11-15
 
