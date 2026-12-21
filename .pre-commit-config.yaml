@@ -167,6 +167,7 @@ repos:
         description: Check for errors and code smells in Python code.
         args:
           - --py-version=3.11  # Minimum required Python version
+          - --jobs=0  # Use all CPU cores
 
   - repo: https://github.com/python-jsonschema/check-jsonschema
     rev: 0.36.1
