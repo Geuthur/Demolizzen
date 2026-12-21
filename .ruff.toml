@@ -1,5 +1,5 @@
 # Ruff configuration: https://docs.astral.sh/ruff/settings/
-target-version = "py311"  # Minimum required Python version. Update as needed.
+target-version = "py312"  # Minimum required Python version. Update as needed.
 line-length = 88
 extend-exclude = ["*migrations*", ".devcontainer", "testauth"]
 

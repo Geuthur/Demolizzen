@@ -129,7 +129,7 @@ repos:
         additional_dependencies:
           - black==25.9.0  # https://github.com/psf/black/releases/latest
         args:
-          - --target-version=py311 # Minimum required Python version
+          - --target-version=py312 # Minimum required Python version
 
   - repo: https://github.com/executablebooks/mdformat
     rev: 1.0.0
@@ -166,7 +166,7 @@ repos:
         name: Pylint
         description: Check for errors and code smells in Python code.
         args:
-          - --py-version=3.11  # Minimum required Python version
+          - --py-version=3.12  # Minimum required Python version
           - --jobs=0  # Use all CPU cores
 
   - repo: https://github.com/python-jsonschema/check-jsonschema

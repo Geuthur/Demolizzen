@@ -34,7 +34,7 @@ Core, Owner, Guild and Panel are always on: the bot cannot work without them.
 
 ## Requirements
 
-- Python 3.11 or newer
+- Python 3.12 or newer
 - MySQL or MariaDB
 - A Discord application with a bot user ([Developer Portal](https://discord.com/developers/applications))
 - An EVE Online application for ESI ([EVE Developers](https://developers.eveonline.com/))
