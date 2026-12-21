@@ -245,8 +245,7 @@ def _dependency_question(title: str, enabled: bool, affected: list[str]) -> str:
             f"{it} will be switched on as well."
         )
     return (
-        f"{names} need{'s' if one else ''} {title}. "
-        f"{it} will be switched off as well."
+        f"{names} need{'s' if one else ''} {title}. {it} will be switched off as well."
     )
 
 

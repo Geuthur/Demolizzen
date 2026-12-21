@@ -58,6 +58,7 @@ ESI_USER_CONTACT_EMAIL = config.ESI_USER_CONTACT_EMAIL
 
 # Demolizzen
 # The web panel shares these settings; its tests run with the rest of the suite.
+# Demolizzen
 from demolizzen.web.base_settings import *  # noqa: E402, F403  pylint: disable=wildcard-import,unused-wildcard-import,wrong-import-position
 
 SECRET_KEY = SECRET_KEY or "only-for-tests"

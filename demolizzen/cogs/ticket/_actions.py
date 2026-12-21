@@ -43,8 +43,7 @@ CATEGORY_GONE = (
     "Please ask an admin to set it in /panel."
 )
 CATEGORY_FULL = (
-    "The ticket category is full. "
-    "Please ask the staff to close or delete old tickets."
+    "The ticket category is full. Please ask the staff to close or delete old tickets."
 )
 STAFF_GONE = (
     "The configured staff roles no longer exist. "
