@@ -1,0 +1,45 @@
+# Ruff configuration: https://docs.astral.sh/ruff/settings/
+target-version = "py311"  # Minimum required Python version. Update as needed.
+line-length = 88
+extend-exclude = ["*migrations*", ".devcontainer", "testauth"]
+
+[lint]
+select = [
+    "C408",    # check-builtin-literals
+    "E",       # pycodestyle errors (flake8)
+    "F",       # pyflakes (flake8)
+    "G010",    # python-no-log-warn
+    "I",       # isort
+    "PGH003",  # python-check-blanket-type-ignore
+    "PGH004",  # python-check-blanket-noqa
+    "PGH005",  # python-check-mock-methods
+    "RUF100",  # yesqa
+    "S307",    # python-no-eval
+    "T100",    # debug-statements
+    "UP",      # pyupgrade
+    "W",       # pycodestyle warnings (flake8)
+]
+ignore = ["E203", "E501", "F401"]
+
+[lint.isort]
+known-first-party = ["demolizzen"]
+section-order = [
+    "future",
+    "standard-library",
+    "third-party",
+    "discord",
+    "django",
+    "first-party",
+    "local-folder",
+]
+
+[lint.isort.sections]
+discord = ["discord"]
+django = ["django"]
+
+[lint.isort.import-heading]
+standard-library = "Standard Library"
+third-party = "Third Party"
+discord = "Discord"
+django = "Django"
+first-party = "Demolizzen"

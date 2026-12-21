@@ -117,7 +117,7 @@ class AppraisalClientTest(SimpleTestCase):
 
     async def test_timeout_and_connection_error_are_unavailable(self):
         errors = (
-            asyncio.TimeoutError(),
+            TimeoutError(),
             aiohttp.ClientConnectionError("down"),
             aiohttp.ServerTimeoutError(),
         )

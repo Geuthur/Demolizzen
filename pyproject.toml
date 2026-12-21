@@ -12,7 +12,7 @@ license = { file = "LICENSE" }
 authors = [
     { name = "Geuthur", email = "devgeuthur@gmail.com" },
 ]
-requires-python = ">=3.11"
+requires-python = ">=3.11,<3.15"
 classifiers = [
     "Environment :: Console",
     "Framework :: Django",

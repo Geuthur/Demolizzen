@@ -65,7 +65,7 @@ class AssetLoaderTest(SimpleTestCase):
         cases = {
             "not found": FakeResponse(status=404),
             "server error": FakeResponse(status=500),
-            "timeout": FakeResponse(error=asyncio.TimeoutError()),
+            "timeout": FakeResponse(error=TimeoutError()),
             "connection": FakeResponse(error=aiohttp.ClientConnectionError("down")),
             "too large": FakeResponse(too_big),
         }

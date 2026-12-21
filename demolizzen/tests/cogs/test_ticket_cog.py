@@ -1,5 +1,5 @@
 # Standard Library
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from datetime import timezone as dt_timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -27,7 +27,7 @@ from demolizzen.tests.cogs.ticket_fakes import (
     said,
 )
 
-WHEN = datetime(2026, 11, 15, 9, 30, tzinfo=dt_timezone.utc)
+WHEN = datetime(2026, 11, 15, 9, 30, tzinfo=UTC)
 
 
 class TicketCogTestCase(TestCase):

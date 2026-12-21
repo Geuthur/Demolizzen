@@ -187,7 +187,7 @@ class KillmailFeedTest(SimpleTestCase):
             Answer(status=502),
             Answer(status=503),
             Answer(status=504),
-            Answer(error=asyncio.TimeoutError()),
+            Answer(error=TimeoutError()),
             Answer(error=aiohttp.ClientConnectionError("down")),
             Answer(error=aiohttp.ServerTimeoutError()),
         ]

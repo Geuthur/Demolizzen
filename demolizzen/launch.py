@@ -4,7 +4,7 @@ import os
 # Django
 import django
 
-# flake8: noqa E402
+# ruff: noqa: E402
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "demolizzen.settings")
 django.setup()
 

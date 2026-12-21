@@ -58,7 +58,7 @@ class ReleaseTest(SimpleTestCase):
                 self.assertIn(needed, self.readme)
 
     def test_readme_names_the_python_version_the_package_requires(self):
-        minimum = self.project["requires-python"].removeprefix(">=")
+        minimum = self.project["requires-python"].split(",")[0].removeprefix(">=")
 
         self.assertIn(f"Python {minimum}", self.readme)
 

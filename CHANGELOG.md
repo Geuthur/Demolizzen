@@ -11,6 +11,11 @@ Section Order:
 ### Removed
 -->
 
+### Changed
+
+- [CHANGE] Ruff replaces flake8, isort, black, pyupgrade, yesqa, black-disable-checker, pygrep-hooks and the pre-commit hooks `check-ast`, `debug-statements` and `check-builtin-literals`; `.flake8` and `.isort.cfg` move to `.ruff.toml`; pylint runs on all CPU cores (`--jobs=0`)
+- [CHANGE] Cap `requires-python` at `<3.15` until dill (used by parallel pylint) supports Python 3.15
+
 ### Fixed
 
 - A click on a mission button went to whichever mission message the bot had sent last, anyone's, because all mission buttons shared the same ids
