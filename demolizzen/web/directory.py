@@ -2,11 +2,14 @@
 
 # Standard Library
 import asyncio
+import logging
 import time
 from dataclasses import dataclass
 
 # Demolizzen
 from demolizzen.web import discord_api
+
+logger = logging.getLogger(__name__)
 
 # Discord's channel types.
 TEXT = 0
@@ -30,6 +33,8 @@ class Directory:
     categories: list[Choice]
     # Named "#name", with the category in brackets where there is one.
     text_channels: list[Choice]
+    # Those not archived, named "name (#channel)".
+    threads: list[Choice]
     # Highest role first, without @everyone.
     roles: list[Choice]
 
@@ -63,7 +68,24 @@ def _position(entry: dict) -> int:
     return position if isinstance(position, int) else 0
 
 
-def _build(guild_id: int, channels, roles) -> Directory:
+def _parent(entry: dict) -> int | None:
+    parent = entry.get("parent_id")
+    return int(parent) if isinstance(parent, str) and parent.isdecimal() else None
+
+
+def _threads(threads, channel_names: dict[int, str]) -> list[Choice]:
+    """The threads, channel by channel. One whose channel is unknown is left out."""
+    found = sorted(
+        (channel_names[_parent(entry)], entry["name"], thread_id)
+        for thread_id, entry in _entries(threads)
+        if _parent(entry) in channel_names
+    )
+    return [
+        Choice(thread_id, f"{name} (#{channel})") for channel, name, thread_id in found
+    ]
+
+
+def _build(guild_id: int, channels, threads, roles) -> Directory:
     channel_entries = _entries(channels)
     categories = sorted(
         (
@@ -81,10 +103,7 @@ def _build(guild_id: int, channels, roles) -> Directory:
     for channel_id, entry in channel_entries:
         if entry.get("type") != TEXT:
             continue
-        parent = entry.get("parent_id")
-        parent_id = (
-            int(parent) if isinstance(parent, str) and parent.isdecimal() else None
-        )
+        parent_id = _parent(entry)
         name = f"#{entry['name']}"
         if parent_id in category_names:
             name += f" ({category_names[parent_id]})"
@@ -105,8 +124,22 @@ def _build(guild_id: int, channels, roles) -> Directory:
         text_channels=[
             choice for _, choice in sorted(text_channels, key=lambda item: item[0])
         ],
+        threads=_threads(
+            threads,
+            {channel_id: entry["name"] for channel_id, entry in channel_entries},
+        ),
         roles=[Choice(role_id, name) for _, name, role_id in role_entries],
     )
+
+
+async def _active_threads(client, guild_id: int) -> list:
+    """The threads, or none when Discord refuses: the pages that only need
+    channels and roles must not fail for them."""
+    try:
+        return await client.fetch_threads(guild_id)
+    except discord_api.DiscordError as error:
+        logger.warning("Threads of server %s could not be read: %s", guild_id, error)
+        return []
 
 
 async def load(guild_id: int) -> Directory:
@@ -120,9 +153,11 @@ async def load(guild_id: int) -> Directory:
         return cached[1]
 
     client = discord_api.get_bot_client()
-    channels, roles = await asyncio.gather(
-        client.fetch_channels(guild_id), client.fetch_roles(guild_id)
+    channels, threads, roles = await asyncio.gather(
+        client.fetch_channels(guild_id),
+        _active_threads(client, guild_id),
+        client.fetch_roles(guild_id),
     )
-    found = _build(guild_id, channels, roles)
+    found = _build(guild_id, channels, threads, roles)
     _cache[guild_id] = (_now(), found)
     return found

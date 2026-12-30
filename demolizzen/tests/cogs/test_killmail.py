@@ -64,6 +64,27 @@ def make_channel(channel_id: int, guild, can_send: bool = True) -> MagicMock:
     return channel
 
 
+def make_thread(
+    thread_id: int, guild, can_send: bool = True, private: bool = False
+) -> MagicMock:
+    thread = MagicMock(spec=discord.Thread)
+    thread.id = thread_id
+    thread.guild = guild
+    thread.mention = f"<#{thread_id}>"
+    thread.locked = False
+    thread.is_private.return_value = private
+    thread.send = AsyncMock()
+    # Writing into the channel around it is a different permission.
+    thread.permissions_for.return_value = SimpleNamespace(
+        view_channel=True,
+        send_messages=not can_send,
+        send_messages_in_threads=can_send,
+        manage_threads=False,
+        embed_links=True,
+    )
+    return thread
+
+
 def http_error(cls, status: int):
     return cls(MagicMock(status=status, reason="nope"), "nope")
 
@@ -77,6 +98,9 @@ class KillmailCogTestCase(TestCase):
         self.channels = {}
         self.bot = MagicMock()
         self.bot.get_channel.side_effect = lambda cid: self.channels.get(cid)
+        # What Discord knows beyond that, such as archived threads.
+        self.remote = {}
+        self.bot.fetch_channel = AsyncMock(side_effect=self.fetch_channel)
         self.bot.get_guild.side_effect = lambda gid: {1: self.guild}.get(gid)
         esi = self.bot.esi_data
         esi.resolve_names = AsyncMock(return_value=dict(NAMES))
@@ -95,6 +119,12 @@ class KillmailCogTestCase(TestCase):
         channel = make_channel(channel_id, guild or self.guild, can_send)
         self.channels[channel_id] = channel
         return channel
+
+    async def fetch_channel(self, channel_id: int):
+        found = self.remote.get(channel_id) or http_error(discord.NotFound, 404)
+        if isinstance(found, Exception):
+            raise found
+        return found
 
     async def subscribe(self, channel_id, group_id=6, guild_id=1, **kwargs):
         await guilds.ensure_guild(guild_id, f"G{guild_id}")
@@ -373,6 +403,79 @@ class KillmailPermissionTest(KillmailCogTestCase):
         kept.send.assert_awaited_once()
 
 
+class KillmailThreadTest(KillmailCogTestCase):
+    async def test_thread_needs_the_permission_to_write_in_threads(self):
+        allowed = self.channels[10] = make_thread(10, self.guild)
+        refused = self.channels[11] = make_thread(11, self.guild, can_send=False)
+        await self.subscribe(10)
+        await self.subscribe(11)
+
+        await self.feed(package())
+
+        allowed.send.assert_awaited_once()
+        refused.send.assert_not_awaited()
+        self.bot.fetch_channel.assert_not_awaited()
+
+    async def test_locked_thread_is_open_to_those_who_manage_threads(self):
+        thread = self.channels[10] = make_thread(10, self.guild)
+        thread.locked = True
+        await self.subscribe(10)
+
+        await self.feed(package(1))
+        thread.send.assert_not_awaited()
+
+        thread.permissions_for.return_value.manage_threads = True
+        await self.feed(package(2))
+        thread.send.assert_awaited_once()
+
+    async def test_archived_thread_still_gets_killmails(self):
+        thread = self.remote[10] = make_thread(10, self.guild)
+        await self.subscribe(10)
+
+        await self.feed(package())
+
+        thread.send.assert_awaited_once()
+
+    async def test_unreachable_thread_is_not_asked_for_with_every_killmail(self):
+        self.remote[10] = http_error(discord.Forbidden, 403)
+        self.remote[11] = make_thread(11, self.guild, can_send=False)
+        self.remote[13] = OSError("connection reset")
+        fine = self.channel(12)
+        for channel_id in (10, 11, 13, 12):
+            await self.subscribe(channel_id)
+
+        await self.feed(package(1), package(2))
+
+        self.assertEqual(self.bot.fetch_channel.await_count, 3)
+        self.assertEqual(fine.send.await_count, 2)
+        self.assertEqual(await ZKillboard.objects.acount(), 4)
+
+    async def test_deleted_thread_loses_its_subscriptions(self):
+        # py-cord may still know a thread whose channel was deleted.
+        self.channels[10] = make_thread(10, self.guild)
+        self.channels[10].parent = None
+        await self.subscribe(10)
+        await self.subscribe(11)
+
+        await self.feed(package())
+
+        self.assertEqual(self.cog.rules, {})
+        self.assertEqual(await ZKillboard.objects.acount(), 0)
+
+    async def test_daily_check_keeps_archived_and_unreachable_threads(self):
+        self.remote[10] = make_thread(10, self.guild)
+        self.remote[11] = http_error(discord.Forbidden, 403)
+        await self.subscribe(10)
+        await self.subscribe(11)
+        await self.subscribe(12)
+
+        await self.cog.check_subscriptions()
+
+        self.assertEqual(
+            {rule.channel_id for rule in self.cog.rules.values()}, {10, 11}
+        )
+
+
 class KillmailUpkeepTest(KillmailCogTestCase):
     def test_listens_to_the_event_pycord_dispatches(self):
         events = [event for event, _ in Killmail.__cog_listeners__]
@@ -493,6 +596,41 @@ class KillmailCommandTest(KillmailCogTestCase):
         channel = self.channel(10, can_send=False)
 
         await self.cog.add_killmail.callback(self.cog, self.ctx, channel, 300, None)
+
+        self.assertIn("I lack permission to send messages there", self.said())
+        self.assertEqual(await ZKillboard.objects.acount(), 0)
+
+    def test_commands_offer_channels_and_threads(self):
+        for command in (
+            self.cog.add_killmail,
+            self.cog.remove_killmail,
+            self.cog.subscription_killmail,
+        ):
+            with self.subTest(command=command.name):
+                option = next(o for o in command.options if o.name == "channel")
+                # 0 text, 10 announcement, 11 public and 12 private thread.
+                self.assertEqual(
+                    sorted(option.to_dict()["channel_types"]), [0, 10, 11, 12]
+                )
+
+    async def test_add_and_remove_a_thread(self):
+        await guilds.ensure_guild(1, "Alpha")
+        thread = self.channels[10] = make_thread(10, self.guild, private=True)
+
+        await self.cog.add_killmail.callback(self.cog, self.ctx, thread, 300, None)
+        self.assertEqual(self.said(), "Killmail subscription added!")
+        self.assertEqual([r.channel_id for r in self.cog.rules.values()], [10])
+
+        # Without a channel the command means where it was used.
+        self.ctx.channel = thread
+        await self.cog.remove_killmail.callback(self.cog, self.ctx, None, None)
+        self.assertEqual(self.cog.rules, {})
+
+    async def test_add_refuses_a_private_thread_the_bot_cannot_see(self):
+        await guilds.ensure_guild(1, "Alpha")
+        thread = make_thread(10, self.guild, private=True)
+
+        await self.cog.add_killmail.callback(self.cog, self.ctx, thread, 300, None)
 
         self.assertIn("I lack permission to send messages there", self.said())
         self.assertEqual(await ZKillboard.objects.acount(), 0)

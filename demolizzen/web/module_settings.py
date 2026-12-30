@@ -53,7 +53,8 @@ class SettingsPage:
 
 
 NOT_ON_SERVER = (
-    "That channel or role is not on this server. Reload the page and choose again."
+    "That channel, thread or role is not on this server. "
+    "Reload the page and choose again."
 )
 NOT_LISTED = "Choose one of the listed values."
 
@@ -357,18 +358,33 @@ def _threshold(data) -> int:
     return threshold
 
 
-def _channel_options(choices: list[Choice], current: int) -> list[dict]:
-    """The channels a subscription can post to: what Discord listed, and its
-    own channel if Discord no longer lists it."""
+def _killmail_targets(directory: Directory) -> set[int]:
+    """The ids of all channels and threads killmails can be posted to."""
+    return {choice.id for choice in (*directory.text_channels, *directory.threads)}
+
+
+def _channel_options(directory: Directory, current: int | None = None) -> list[dict]:
+    """The channels and threads a subscription can post to: what Discord listed,
+    and its own if Discord no longer lists it. ``group`` is the heading."""
     options = [
-        {"value": choice.id, "label": choice.name, "selected": choice.id == current}
+        {
+            "group": group,
+            "value": choice.id,
+            "label": choice.name,
+            "selected": choice.id == current,
+        }
+        for group, choices in (
+            ("Channels", directory.text_channels),
+            ("Threads", directory.threads),
+        )
         for choice in choices
     ]
-    if all(choice.id != current for choice in choices):
+    if current is not None and current not in _killmail_targets(directory):
         options.append(
             {
+                "group": "No longer listed",
                 "value": current,
-                "label": f"Deleted channel ({current})",
+                "label": f"Archived thread or deleted channel ({current})",
                 "selected": True,
             }
         )
@@ -407,7 +423,6 @@ def _logo(name: eve_names.EveName | None) -> str | None:
 
 async def _killmail_load(guild_id: int, directory: Directory | None = None) -> dict:
     rules = await killmails.rules_for_guild(guild_id)
-    channels = directory.text_channels if directory is not None else None
     # What each followed id stands for; empty when EVE's API cannot say.
     names = await eve_names.lookup([rule.group_id for rule in rules if rule.group_id])
     known = {rule.id: names.get(rule.group_id) for rule in rules}
@@ -426,23 +441,21 @@ async def _killmail_load(guild_id: int, directory: Directory | None = None) -> d
                 "losses": rule.losses,
                 "channel_id": rule.channel_id,
                 "channels": (
-                    _channel_options(channels, rule.channel_id)
-                    if channels is not None
+                    _channel_options(directory, rule.channel_id)
+                    if directory is not None
                     else None
                 ),
             }
             for rule in rules
         ],
-        "channels": channels,
+        "channels": _channel_options(directory) if directory is not None else None,
     }
 
 
 async def _killmail_add(guild_id: int, data, directory: Directory | None, user) -> str:
     if directory is None:
         raise InvalidInput(NO_CHANNEL_LIST)
-    channel_id = _id(
-        data.get("channel", ""), {choice.id for choice in directory.text_channels}
-    )
+    channel_id = _id(data.get("channel", ""), _killmail_targets(directory))
     group_id = _digits(data.get("group", "").strip(), _GROUP_DIGITS)
     if not group_id:
         raise InvalidInput(BAD_GROUP)
@@ -456,7 +469,7 @@ async def _killmail_add(guild_id: int, data, directory: Directory | None, user) 
         losses="losses" in data,
     )
     if not created:
-        raise InvalidInput("That channel already follows this id.")
+        raise InvalidInput("That channel or thread already follows this id.")
     return "Subscription added."
 
 
@@ -482,7 +495,7 @@ async def _killmail_change(
 
     channel_id = None  # without the channel list the channel stays
     if directory is not None:
-        allowed = {choice.id for choice in directory.text_channels} | {rule.channel_id}
+        allowed = _killmail_targets(directory) | {rule.channel_id}
         channel_id = _id(data.get("channel", ""), allowed)
     await killmails.update_subscription(
         rule.id,

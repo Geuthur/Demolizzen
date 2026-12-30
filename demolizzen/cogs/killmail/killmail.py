@@ -1,4 +1,5 @@
-"""zKillboard feed: posts new killmails into the channels that subscribed to them."""
+"""zKillboard feed: posts new killmails into the channels and threads that
+subscribed to them."""
 
 # Standard Library
 import asyncio
@@ -33,6 +34,14 @@ USER_AGENT = {"User-Agent": USER_AGENT_TEXT}
 PAUSED_NOTICE = (
     "Killmail feed for <#{channel_id}> is paused: I cannot send messages there."
 )
+
+# Where killmails can be posted. Posts of a forum are public threads.
+TARGET_TYPES = [
+    discord.ChannelType.text,
+    discord.ChannelType.public_thread,
+    discord.ChannelType.private_thread,
+    discord.ChannelType.news_thread,
+]
 
 logger = logging.getLogger(__name__)
 
@@ -144,13 +153,70 @@ class Killmail(BaseCog):
             channel_id,
         )
 
-    def _channel_is_gone(self, rule: SubscriptionRule) -> bool:
-        """Whether the channel was deleted. A guild that is unreachable right
-        now says nothing about its channels."""
-        guild = self.bot.get_guild(rule.guild_id)
+    def _cached_channel(self, channel_id: int):
+        """The channel or thread, if the bot knows it without asking Discord.
+
+        Discord leaves archived threads out of what it tells the bot, and
+        py-cord may still know a thread whose channel was deleted.
+        """
+        channel = self.bot.get_channel(channel_id)
+        if isinstance(channel, discord.Thread) and channel.parent is None:
+            return None
+        return channel
+
+    async def _fetch_channel(self, channel_id: int):
+        """Ask Discord for a channel or thread. ``None`` when Discord does not
+        say; raises ``discord.NotFound`` when it was deleted."""
+        try:
+            return await self.bot.fetch_channel(channel_id)
+        except discord.NotFound:
+            raise
+        except Exception as error:  # pylint: disable=broad-exception-caught
+            # Network errors reach us as they are, not as Discord exceptions.
+            logger.info("Killmail channel %s is not reachable: %r", channel_id, error)
+            return None
+
+    async def _find_channel(self, channel_id: int):
+        """The channel or thread to post into, or ``None``.
+
+        An archived thread is fetched from Discord; a message into it opens it
+        again, and from then on the bot knows it.
+        """
+        channel = self._cached_channel(channel_id)
+        if channel is not None:
+            return channel
+        if time.monotonic() < self._retry_at.get(channel_id, 0):
+            return None
+        try:
+            channel = await self._fetch_channel(channel_id)
+        except discord.NotFound:
+            await self._forget_channel(channel_id)
+            return None
+        if (
+            not isinstance(channel, discord.Thread)
+            or self.bot.get_guild(channel.guild.id) is None
+            or channel.parent is None
+        ):
+            channel = None
+        if channel is None or not self._can_send(channel):
+            # Do not ask Discord again for every killmail.
+            self._retry_at[channel_id] = time.monotonic() + self.RETRY_REFUSED_AFTER
+        return channel
+
+    async def _channel_is_gone(self, guild_id: int, channel_id: int) -> bool:
+        """Whether the channel or thread was deleted. A guild that is
+        unreachable right now says nothing about its channels, and a thread the
+        bot does not know may just be archived."""
+        guild = self.bot.get_guild(guild_id)
         if guild is None or guild.unavailable:
             return False
-        return self.bot.get_channel(rule.channel_id) is None
+        if self._cached_channel(channel_id) is not None:
+            return False
+        try:
+            await self._fetch_channel(channel_id)
+        except discord.NotFound:
+            return True
+        return False
 
     # Cleanup must run whether or not the guild had the module enabled.
     @commands.Cog.listener()
@@ -170,13 +236,10 @@ class Killmail(BaseCog):
         """Reload the subscriptions and drop those of deleted channels."""
         try:
             await self.load_rules()
-            gone = {
-                rule.channel_id
-                for rule in self.rules.values()
-                if self._channel_is_gone(rule)
-            }
-            for channel_id in gone:
-                await self._forget_channel(channel_id)
+            targets = {(rule.guild_id, rule.channel_id) for rule in self.rules.values()}
+            for guild_id, channel_id in targets:
+                if await self._channel_is_gone(guild_id, channel_id):
+                    await self._forget_channel(channel_id)
         except Exception:  # pylint: disable=broad-exception-caught
             logger.exception("Killmail subscription check failed")
 
@@ -280,9 +343,9 @@ class Killmail(BaseCog):
     async def _post(self, killmail: KillmailManager, targets: dict[int, bool]):
         channels = []
         for channel_id, is_loss in targets.items():
-            channel = self.bot.get_channel(channel_id)
+            channel = await self._find_channel(channel_id)
             if channel is None:
-                # Deleted or not reachable right now; the daily check decides.
+                # Deleted or not reachable right now.
                 continue
             if not self._can_send(channel):
                 await self._pause(channel)
@@ -321,9 +384,16 @@ class Killmail(BaseCog):
         if me is None:
             return True
         permissions = channel.permissions_for(me)
+        may_write = permissions.send_messages
+        if isinstance(channel, discord.Thread):
+            # Threads have a permission of their own, and a locked one is open
+            # to those who manage threads only.
+            may_write = permissions.send_messages_in_threads and (
+                not channel.locked or permissions.manage_threads
+            )
         return bool(
             permissions.view_channel
-            and permissions.send_messages
+            and may_write
             and (permissions.embed_links or not embeds)
         )
 
@@ -370,8 +440,7 @@ class Killmail(BaseCog):
     # ---------------------------------------------------------------- commands
 
     def _describe(self, rule: SubscriptionRule) -> str:
-        channel = self.bot.get_channel(rule.channel_id)
-        line = f"`{rule.id}`: {channel.mention if channel else 'None'} | Kills"
+        line = f"`{rule.id}`: <#{rule.channel_id}> | Kills"
         if rule.losses:
             line += " and Losses"
         if rule.threshold:
@@ -383,11 +452,14 @@ class Killmail(BaseCog):
     @killmail.command(name="subscription")
     @option(
         "channel",
-        description="The channel to show the subscriptions for",
+        description="The channel or thread to show the subscriptions for",
+        channel_types=TARGET_TYPES,
         required=False,
     )
     async def subscription_killmail(
-        self, ctx: discord.ApplicationContext, channel: discord.TextChannel = None
+        self,
+        ctx: discord.ApplicationContext,
+        channel: discord.TextChannel | discord.Thread = None,
     ):
         """Show all killmail subscriptions of the guild, optional channel."""
         rules = await killmails.rules_for_guild(ctx.guild.id)
@@ -409,7 +481,10 @@ class Killmail(BaseCog):
     @killmail.command(name="add")
     @checks.is_guild_manager()
     @option(
-        "channel", description="The channel to add the subscription to", required=True
+        "channel",
+        description="The channel or thread to add the subscription to",
+        channel_types=TARGET_TYPES,
+        required=True,
     )
     @option(
         "match_id",
@@ -421,13 +496,19 @@ class Killmail(BaseCog):
     async def add_killmail(
         self,
         ctx: discord.ApplicationContext,
-        channel: discord.TextChannel,
+        channel: discord.TextChannel | discord.Thread,
         match_id: int,
         threshold: int = None,
         include_losses: bool = False,
     ):
-        """Add a new killmail subscription to a channel."""
-        if not self._can_send(channel):
+        """Add a new killmail subscription to a channel or thread."""
+        # Discord tells the bot only about private threads it may read.
+        hidden = (
+            isinstance(channel, discord.Thread)
+            and channel.is_private()
+            and self._cached_channel(channel.id) is None
+        )
+        if hidden or not self._can_send(channel):
             await ctx.respond(
                 f"Killmail subscriptions cannot be added to {channel.mention}, as I lack permission to send messages there.",
                 ephemeral=True,
@@ -467,17 +548,18 @@ class Killmail(BaseCog):
     @checks.is_guild_manager()
     @option(
         "channel",
-        description="The channel to remove the subscription from",
+        description="The channel or thread to remove the subscription from",
+        channel_types=TARGET_TYPES,
         required=False,
     )
     @option("sub_id", description="Subscription ID", required=False)
     async def remove_killmail(
         self,
         ctx: discord.ApplicationContext,
-        channel: discord.TextChannel = None,
+        channel: discord.TextChannel | discord.Thread = None,
         sub_id: int = None,
     ):
-        """Remove all killmail subscriptions for the channel or individually remove with subscription IDs."""
+        """Remove all killmail subscriptions of a channel or thread, or a single one by its ID."""
         if sub_id:
             if not await killmails.remove_subscription(sub_id, ctx.guild.id):
                 await ctx.respond(

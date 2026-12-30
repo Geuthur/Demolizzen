@@ -66,7 +66,7 @@ class KillmailListTest(KillmailPageTestCase):
 
         self.assertContains(response, "<h1>zKillboard settings</h1>", html=True)
         self.assertEqual(self.listed(response), [])
-        self.assertContains(response, "No channel receives killmails yet.")
+        self.assertContains(response, "No channel or thread receives killmails yet.")
 
     def test_subscriptions_of_this_server_are_listed(self):
         first = self.subscribe(11, 99000001, threshold=1_000_000, losses=True)
@@ -90,7 +90,11 @@ class KillmailListTest(KillmailPageTestCase):
                 (str(option["value"]), option["label"], option["selected"])
                 for option in self.listed(response)[0]["channels"]
             ],
-            [("11", "#general (Lobby)", True), ("14", "#ticket-log (Tickets)", False)],
+            [
+                ("11", "#general (Lobby)", True),
+                ("14", "#ticket-log (Tickets)", False),
+                ("31", "kills (#general)", False),
+            ],
         )
         self.assertNotContains(response, "777")
         self.assertNotContains(response, "other")
@@ -109,7 +113,7 @@ class KillmailListTest(KillmailPageTestCase):
         options = self.listed(page)[0]["channels"]
         self.assertEqual(
             (options[-1]["value"], options[-1]["label"], options[-1]["selected"]),
-            (4711, "Deleted channel (4711)", True),
+            (4711, "Archived thread or deleted channel (4711)", True),
         )
 
         self.client.post(
@@ -124,6 +128,43 @@ class KillmailListTest(KillmailPageTestCase):
         self.assertEqual(
             [(r.channel_id, r.threshold) for r in self.rules()], [(4711, 9)]
         )
+
+
+class KillmailThreadTest(KillmailPageTestCase):
+    def test_channels_and_threads_are_offered_under_their_own_heading(self):
+        self.subscribe(31, 500)
+
+        response = self.client.get(PAGE)
+
+        # Once in the subscription's own form, once in the form to add one.
+        self.assertContains(response, '<optgroup label="Channels">', count=2)
+        self.assertContains(response, '<optgroup label="Threads">', count=2)
+        self.assertContains(
+            response, '<option value="31" selected>kills (#general)</option>', html=True
+        )
+
+    def test_subscription_is_added_to_a_thread(self):
+        self.client.post(PAGE, {**NEW, "channel": "31"})
+
+        self.assertEqual([rule.channel_id for rule in self.rules()], [31])
+
+    def test_subscription_is_moved_to_a_thread(self):
+        rule = self.subscribe(11, 500)
+
+        self.client.post(
+            PAGE,
+            {
+                "action": "update",
+                "subscription": rule.id,
+                "channel": "31",
+                "threshold": "5",
+            },
+        )
+
+        self.assertEqual([rule.channel_id for rule in self.rules()], [31])
+
+    def test_thread_of_another_server_is_refused(self):
+        self.refused({**NEW, "channel": "92"}, "not on this server")
 
 
 class KillmailNamesTest(KillmailPageTestCase):
@@ -381,7 +422,7 @@ class KillmailWithoutChannelListTest(KillmailPageTestCase):
 
         (sub,) = self.listed(response)
         self.assertIsNone(sub["channels"])
-        self.assertContains(response, "Channel 11")
+        self.assertContains(response, "Id 11")
         self.assertContains(response, "could not be loaded")
 
     def test_threshold_and_losses_can_be_changed_and_the_channel_stays(self):
