@@ -11,6 +11,10 @@ Section Order:
 ### Removed
 -->
 
+### Added
+
+- [ADD] Killmails can be posted into threads (forum posts included): `/killmail add`, `remove` and `subscription` take a channel or a thread, and the zKillboard page of the web panel lists both; an archived thread keeps its subscriptions and is opened again by the next killmail
+
 ### Changed
 
 - [CHANGE] Ruff replaces flake8, isort, black, pyupgrade, yesqa, black-disable-checker, pygrep-hooks and the pre-commit hooks `check-ast`, `debug-statements` and `check-builtin-literals`; `.flake8` and `.isort.cfg` move to `.ruff.toml`; pylint runs on all CPU cores (`--jobs=0`)

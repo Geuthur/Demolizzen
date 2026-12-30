@@ -1,7 +1,7 @@
 {% extends "web/settings_base.html" %}
 {% block form %}
 <h2>Subscriptions</h2>
-<p class="small">Each one sends the killmails of one alliance, corporation, character, region or system to a channel. A change reaches the bot within a minute.</p>
+<p class="small">Each one sends the killmails of one alliance, corporation, character, region or system to a channel or thread. A change reaches the bot within a minute.</p>
 {% if values.subscriptions %}
 <div class="feeds">
   {% for sub in values.subscriptions %}
@@ -19,14 +19,17 @@
     {% if not sub.matched %}<p class="help caution">Killmails never match this kind of id. Follow an alliance, corporation, character, region or system instead.</p>{% endif %}
     {% if sub.channels %}
     <label class="field">
-      <span class="label">Channel</span>
+      <span class="label">Channel or thread</span>
       <select name="channel">
-        {% for option in sub.channels %}<option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>
+        {% regroup sub.channels by group as groups %}
+        {% for group in groups %}<optgroup label="{{ group.grouper }}">
+          {% for option in group.list %}<option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>
+          {% endfor %}</optgroup>
         {% endfor %}
       </select>
     </label>
     {% else %}
-    <p class="field"><span class="label">Channel</span> <span>Channel {{ sub.channel_id }}</span></p>
+    <p class="field"><span class="label">Channel or thread</span> <span>Id {{ sub.channel_id }}</span></p>
     {% endif %}
     <label class="field">
       <span class="label">ISK threshold</span>
@@ -48,7 +51,7 @@
   {% endfor %}
 </div>
 {% else %}
-<p class="notice">{% icon "info-circle" %} <span>No channel receives killmails yet.</span></p>
+<p class="notice">{% icon "info-circle" %} <span>No channel or thread receives killmails yet.</span></p>
 {% endif %}
 
 <h2>Add a subscription</h2>
@@ -61,10 +64,13 @@
     <span class="help">The number from the zKillboard address of an alliance, corporation, character, region or system.</span>
   </label>
   <label class="field">
-    <span class="label">Channel</span>
+    <span class="label">Channel or thread</span>
     <select name="channel" required>
-      <option value="">Choose a channel</option>
-      {% for channel in values.channels %}<option value="{{ channel.id }}">{{ channel.name }}</option>
+      <option value="">Choose a channel or thread</option>
+      {% regroup values.channels by group as groups %}
+      {% for group in groups %}<optgroup label="{{ group.grouper }}">
+        {% for option in group.list %}<option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>
+        {% endfor %}</optgroup>
       {% endfor %}
     </select>
   </label>

@@ -150,13 +150,16 @@ class DiscordBotClient:
         self._token = token
         self._session_factory = session_factory
 
-    async def _list(self, path: str) -> list[dict]:
-        data = await _request(
+    async def _get(self, path: str):
+        return await _request(
             self._session_factory,
             "get",
             f"{API_URL}{path}",
             {"User-Agent": USER_AGENT_TEXT, "Authorization": f"Bot {self._token}"},
         )
+
+    async def _list(self, path: str) -> list[dict]:
+        data = await self._get(path)
         if not isinstance(data, list):
             raise DiscordError("Discord sent no list")
         return data
@@ -164,6 +167,14 @@ class DiscordBotClient:
     async def fetch_channels(self, guild_id: int) -> list[dict]:
         """The server's channels and categories, without threads."""
         return await self._list(f"/guilds/{int(guild_id)}/channels")
+
+    async def fetch_threads(self, guild_id: int) -> list[dict]:
+        """The server's threads that are not archived, forum posts included."""
+        data = await self._get(f"/guilds/{int(guild_id)}/threads/active")
+        threads = data.get("threads") if isinstance(data, dict) else None
+        if not isinstance(threads, list):
+            raise DiscordError("Discord sent no thread list")
+        return threads
 
     async def fetch_roles(self, guild_id: int) -> list[dict]:
         """The server's roles, @everyone included."""

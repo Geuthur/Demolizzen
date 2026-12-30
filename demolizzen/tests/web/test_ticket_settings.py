@@ -7,7 +7,7 @@ from django.test import override_settings
 # Demolizzen
 from demolizzen.models import GuildTicketSettings
 from demolizzen.services import cog_settings, guilds, levels, tickets
-from demolizzen.tests.web.fakes import FakeBot, channel, listed, role
+from demolizzen.tests.web.fakes import FakeBot, channel, listed, role, thread
 from demolizzen.tests.web.test_login import PanelTestCase
 from demolizzen.web import directory
 from demolizzen.web.discord_api import BotTokenMissing, DiscordError
@@ -42,6 +42,8 @@ class DirectoryPagesTestCase(PanelTestCase):
             channel(11, "general", position=0, parent=20),
             channel(14, "ticket-log", position=0, parent=21),
         ]
+        self.bot.threads[1] = [thread(31, "kills", 11)]
+        self.bot.threads[2] = [thread(92, "foreign", 91)]
         self.bot.roles[1] = [
             role(1, "@everyone", position=0),
             role(52, "Admin", position=5),

@@ -13,7 +13,7 @@ deposit and withdraw, whether and where level-ups are announced, and the economy
 factor. Ticket System has one for its categories, log channel, staff roles and limits; the
 button members open tickets with is still posted from Discord with `/panel`. zKillboard has one
 that lists the server's killmail subscriptions with what each follows, and changes, removes or
-adds them.
+adds them. They can post to a text channel or to a thread that is not archived.
 
 ## What it needs
 

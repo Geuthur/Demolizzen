@@ -8,7 +8,7 @@ import aiohttp
 from django.test import SimpleTestCase, override_settings
 
 # Demolizzen
-from demolizzen.tests.web.fakes import FakeBot, channel, role
+from demolizzen.tests.web.fakes import FakeBot, channel, role, thread
 from demolizzen.tests.web.test_discord_api import Answer, FakeSession
 from demolizzen.web import directory, discord_api
 from demolizzen.web.directory import Choice
@@ -43,6 +43,20 @@ class BotClientTest(SimpleTestCase):
             self.assertEqual(method, "GET")
             self.assertEqual(kwargs["headers"]["Authorization"], "Bot bot-token-xyz")
         self.assertEqual(self.http.session_options["timeout"].total, 10)
+
+    async def test_threads_are_taken_out_of_discords_answer(self):
+        client = self.make(Answer(data={"threads": [{"id": "7"}], "members": []}))
+
+        self.assertEqual(await client.fetch_threads(1), [{"id": "7"}])
+        self.assertEqual(
+            self.http.requests[0][1],
+            "https://discord.com/api/v10/guilds/1/threads/active",
+        )
+
+    async def test_answer_without_threads_is_a_discord_error(self):
+        for data in ([], {}, {"threads": None}):
+            with self.subTest(data=data), self.assertRaises(DiscordError):
+                await self.make(Answer(data=data)).fetch_threads(1)
 
     async def test_bot_request_failures_are_discord_errors(self):
         answers = {
@@ -114,6 +128,31 @@ class DirectoryTest(SimpleTestCase):
                 Choice(11, "#rules (Lobby)"),
                 Choice(12, "#general (Lobby)"),
                 Choice(14, "#logs (Tickets)"),
+            ],
+        )
+
+    async def test_threads_are_named_with_their_channel(self):
+        self.bot.channels[1] = [
+            channel(10, "general"),
+            channel(11, "corps", kind=15),
+        ]
+        self.bot.threads[1] = [
+            thread(72, "losses", 10),
+            thread(71, "kills", 10, kind=12),
+            thread(73, "Hell Riders", 11),
+            thread(74, "lost", 999),
+            {"id": "75", "name": "no parent", "type": 11},
+            None,
+        ]
+
+        found = await directory.load(1)
+
+        self.assertEqual(
+            found.threads,
+            [
+                Choice(73, "Hell Riders (#corps)"),
+                Choice(71, "kills (#general)"),
+                Choice(72, "losses (#general)"),
             ],
         )
 
