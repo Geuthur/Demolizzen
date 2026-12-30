@@ -156,6 +156,16 @@ class DirectoryTest(SimpleTestCase):
             ],
         )
 
+    async def test_channels_are_listed_even_without_the_threads(self):
+        self.bot.channels[1] = [channel(10, "general")]
+        self.bot.threads_error = DiscordError("Discord answered 403")
+
+        with self.assertLogs("demolizzen.web.directory", "WARNING"):
+            found = await directory.load(1)
+
+        self.assertEqual(found.text_channels, [Choice(10, "#general")])
+        self.assertEqual(found.threads, [])
+
     async def test_everyone_role_is_not_offered(self):
         self.bot.roles[1] = [
             role(1, "@everyone", position=0),

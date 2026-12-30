@@ -53,7 +53,8 @@ class SettingsPage:
 
 
 NOT_ON_SERVER = (
-    "That channel or role is not on this server. Reload the page and choose again."
+    "That channel, thread or role is not on this server. "
+    "Reload the page and choose again."
 )
 NOT_LISTED = "Choose one of the listed values."
 

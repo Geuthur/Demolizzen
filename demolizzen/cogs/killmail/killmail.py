@@ -164,6 +164,18 @@ class Killmail(BaseCog):
             return None
         return channel
 
+    async def _fetch_channel(self, channel_id: int):
+        """Ask Discord for a channel or thread. ``None`` when Discord does not
+        say; raises ``discord.NotFound`` when it was deleted."""
+        try:
+            return await self.bot.fetch_channel(channel_id)
+        except discord.NotFound:
+            raise
+        except Exception as error:  # pylint: disable=broad-exception-caught
+            # Network errors reach us as they are, not as Discord exceptions.
+            logger.info("Killmail channel %s is not reachable: %r", channel_id, error)
+            return None
+
     async def _find_channel(self, channel_id: int):
         """The channel or thread to post into, or ``None``.
 
@@ -176,13 +188,10 @@ class Killmail(BaseCog):
         if time.monotonic() < self._retry_at.get(channel_id, 0):
             return None
         try:
-            channel = await self.bot.fetch_channel(channel_id)
+            channel = await self._fetch_channel(channel_id)
         except discord.NotFound:
             await self._forget_channel(channel_id)
             return None
-        except discord.DiscordException as error:
-            logger.info("Killmail channel %s is not reachable: %r", channel_id, error)
-            channel = None
         if (
             not isinstance(channel, discord.Thread)
             or self.bot.get_guild(channel.guild.id) is None
@@ -204,11 +213,9 @@ class Killmail(BaseCog):
         if self._cached_channel(channel_id) is not None:
             return False
         try:
-            await self.bot.fetch_channel(channel_id)
+            await self._fetch_channel(channel_id)
         except discord.NotFound:
             return True
-        except discord.DiscordException as error:
-            logger.info("Killmail channel %s is not reachable: %r", channel_id, error)
         return False
 
     # Cleanup must run whether or not the guild had the module enabled.

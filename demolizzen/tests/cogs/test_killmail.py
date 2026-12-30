@@ -439,15 +439,16 @@ class KillmailThreadTest(KillmailCogTestCase):
     async def test_unreachable_thread_is_not_asked_for_with_every_killmail(self):
         self.remote[10] = http_error(discord.Forbidden, 403)
         self.remote[11] = make_thread(11, self.guild, can_send=False)
+        self.remote[13] = OSError("connection reset")
         fine = self.channel(12)
-        for channel_id in (10, 11, 12):
+        for channel_id in (10, 11, 13, 12):
             await self.subscribe(channel_id)
 
         await self.feed(package(1), package(2))
 
-        self.assertEqual(self.bot.fetch_channel.await_count, 2)
+        self.assertEqual(self.bot.fetch_channel.await_count, 3)
         self.assertEqual(fine.send.await_count, 2)
-        self.assertEqual(await ZKillboard.objects.acount(), 3)
+        self.assertEqual(await ZKillboard.objects.acount(), 4)
 
     async def test_deleted_thread_loses_its_subscriptions(self):
         # py-cord may still know a thread whose channel was deleted.

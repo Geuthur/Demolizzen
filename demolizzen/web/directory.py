@@ -2,11 +2,14 @@
 
 # Standard Library
 import asyncio
+import logging
 import time
 from dataclasses import dataclass
 
 # Demolizzen
 from demolizzen.web import discord_api
+
+logger = logging.getLogger(__name__)
 
 # Discord's channel types.
 TEXT = 0
@@ -129,6 +132,16 @@ def _build(guild_id: int, channels, threads, roles) -> Directory:
     )
 
 
+async def _active_threads(client, guild_id: int) -> list:
+    """The threads, or none when Discord refuses: the pages that only need
+    channels and roles must not fail for them."""
+    try:
+        return await client.fetch_threads(guild_id)
+    except discord_api.DiscordError as error:
+        logger.warning("Threads of server %s could not be read: %s", guild_id, error)
+        return []
+
+
 async def load(guild_id: int) -> Directory:
     """The channels and roles of a server.
 
@@ -142,7 +155,7 @@ async def load(guild_id: int) -> Directory:
     client = discord_api.get_bot_client()
     channels, threads, roles = await asyncio.gather(
         client.fetch_channels(guild_id),
-        client.fetch_threads(guild_id),
+        _active_threads(client, guild_id),
         client.fetch_roles(guild_id),
     )
     found = _build(guild_id, channels, threads, roles)

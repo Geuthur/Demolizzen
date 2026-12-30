@@ -78,6 +78,7 @@ class FakeBot:
         self.threads: dict[int, list] = {}
         self.roles: dict[int, list] = {}
         self.error: DiscordError | None = None
+        self.threads_error: DiscordError | None = None
         self.calls = []
 
     async def fetch_channels(self, guild_id: int) -> list[dict]:
@@ -88,8 +89,9 @@ class FakeBot:
 
     async def fetch_threads(self, guild_id: int) -> list[dict]:
         self.calls.append(("threads", guild_id))
-        if self.error is not None:
-            raise self.error
+        error = self.error or self.threads_error
+        if error is not None:
+            raise error
         return self.threads.get(guild_id, [])
 
     async def fetch_roles(self, guild_id: int) -> list[dict]:
