@@ -10,7 +10,7 @@ The module `vow` answers questions with Claude. Its sources:
 ## How members ask
 
 - On the Voices of War server: mention the bot, or reply to one of its messages.
-- By direct message, if they are a member of the Voices of War server. Messages of anyone else are
+- By direct message, if they are a member of the Voices of War server (or of the test server in `GUILD_IDS`). Messages of anyone else are
   ignored, as before.
 
 Questions about the corporation are answered from these sources only, with the page named. If
@@ -26,7 +26,8 @@ knowledge, and the answer says so.
 1. Enter the key as `ANTHROPIC_API_KEY` in `.env`, install the new dependency (`pip install -e .`) and
    restart the bot. Without a key the bot does not answer questions.
 
-`VOW_QUESTIONS_MODEL` changes the model (default `claude-haiku-5-5`).
+`VOW_QUESTIONS_MODEL` changes the model (default `claude-haiku-5-5`). The model has to support
+`effort`; Haiku 4.5 and Sonnet 4.5 do not.
 
 ## Limits
 

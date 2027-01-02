@@ -143,14 +143,14 @@ class Wiki:
                 except (aiohttp.ClientError, TimeoutError) as exc:
                     logger.warning("Wiki page %s could not be read: %r", url, exc)
                     return None
-            return Page(url, text) if text else None
+            return Page(url, text)
 
         results = await asyncio.gather(*(read(url) for url in urls))
         pages: dict[str, Page] = {}
         size = 0
         for url, page in zip(urls, results, strict=True):
             page = page or self._pages.get(url)
-            if page is None:
+            if page is None or not page.text:
                 continue
             size += len(page.text)
             if size > MAX_CHARS:
@@ -170,4 +170,4 @@ class Wiki:
     async def _get(session: aiohttp.ClientSession, url: str) -> str:
         async with session.get(url, timeout=_TIMEOUT) as response:
             response.raise_for_status()
-            return await response.text()
+            return await response.text(errors="replace")

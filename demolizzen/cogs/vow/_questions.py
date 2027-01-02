@@ -153,11 +153,20 @@ class Questions:
             return False
         if message.guild is not None:
             # Not ``mentioned_in``: that is also true for @everyone.
-            return message.guild.id in GUILD_IDS and self.bot.user in message.mentions
+            return message.guild.id in GUILD_IDS and (
+                self.bot.user in message.mentions or self.replied(message) is not None
+            )
         return any(
             guild is not None and guild.get_member(message.author.id) is not None
             for guild in map(self.bot.get_guild, GUILD_IDS)
         )
+
+    def replied(self, message: discord.Message) -> discord.Message | None:
+        """The message of the bot this one replies to, also with the ping off."""
+        replied = message.reference.resolved if message.reference else None
+        if isinstance(replied, discord.Message) and replied.author == self.bot.user:
+            return replied
+        return None
 
     def question(self, message: discord.Message) -> str:
         """What was asked, without the mention of the bot."""
@@ -181,16 +190,15 @@ class Questions:
             return [
                 (item.author.id == self.bot.user.id, item.content)
                 for item in reversed(before)
-                if item.content
+                # Too long to be answered is also too long to be sent along.
+                if 0 < len(item.content) <= MESSAGE_LIMIT
+                and (
+                    item.author.id == self.bot.user.id
+                    or len(item.content) <= MAX_QUESTION
+                )
             ]
-        replied = message.reference.resolved if message.reference else None
-        if (
-            isinstance(replied, discord.Message)
-            and replied.author.id == self.bot.user.id
-            and replied.content
-        ):
-            return [(True, replied.content)]
-        return []
+        replied = self.replied(message)
+        return [(True, replied.content)] if replied and replied.content else []
 
     async def handle(self, message: discord.Message) -> None:
         """Answer the message if it is a question for the bot."""

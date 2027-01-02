@@ -7,7 +7,6 @@ Section Order:
 
 ### Added
 ### Fixed
-- [ADD] Voices of War: the bot answers questions when it is mentioned on the corporation's server or a member writes it a direct message, with Claude and the public wiki, the website and a description of the Auth apps as source; needs `ANTHROPIC_API_KEY` in `.env` ([docs](docs/vow-questions.md))
 
 ### Changed
 ### Removed
@@ -15,6 +14,7 @@ Section Order:
 
 ### Added
 
+- [ADD] Voices of War: the bot answers questions when it is mentioned on the corporation's server or a member writes it a direct message, with Claude and the public wiki, the website and a description of the Auth apps as source; needs `ANTHROPIC_API_KEY` in `.env` ([docs](docs/vow-questions.md))
 - [ADD] Killmails can be posted into threads (forum posts included): `/killmail add`, `remove` and `subscription` take a channel or a thread, and the zKillboard page of the web panel lists both; an archived thread keeps its subscriptions and is opened again by the next killmail
 
 ### Changed

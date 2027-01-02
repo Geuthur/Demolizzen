@@ -87,6 +87,10 @@ class QuestionsTest(SimpleTestCase):
         message.channel.history.return_value.flatten.return_value = [
             SimpleNamespace(author=BOT, content="100 Mio"),
             SimpleNamespace(author=SimpleNamespace(id=7), content="Steuer?"),
+            SimpleNamespace(
+                author=SimpleNamespace(id=7),
+                content="x" * (_questions.MAX_QUESTION + 1),
+            ),
         ]
         await self.questions.handle(message)
         self.assertEqual(
@@ -99,7 +103,10 @@ class QuestionsTest(SimpleTestCase):
         replied = MagicMock(spec=discord.Message, author=BOT, content="100 Mio")
         message.reference = SimpleNamespace(resolved=replied)
         self.assertEqual(await self.questions.history(message), [(True, "100 Mio")])
+        message.mentions = []
+        self.assertTrue(self.questions.is_asked(message), "reply with the ping off")
         replied.author = SimpleNamespace(id=9)
+        self.assertFalse(self.questions.is_asked(message))
         self.assertEqual(await self.questions.history(message), [])
 
     async def test_empty_and_too_long_questions_cost_nothing(self):

@@ -109,6 +109,14 @@ class WikiTest(SimpleTestCase):
         self.site[f"{BASE}/sitemap.xml"] = sitemap(f"{BASE}/b")
         self.assertEqual([p.text for p in await self.wiki.pages(None)], ["B1"])
 
+    async def test_empty_page_is_left_out_and_not_read_again_early(self):
+        self.site[f"{BASE}/a"] = page("")
+        self.assertEqual([p.text for p in await self.wiki.pages(None)], ["B1"])
+        reads = self.get.await_count
+        self.now += wiki.RETRY_SECONDS
+        await self.wiki.pages(None)
+        self.assertEqual(self.get.await_count, reads)
+
     async def test_size_is_limited(self):
         with patch.object(wiki, "MAX_CHARS", 3):
             self.assertEqual([p.text for p in await self.wiki.pages(None)], ["A1"])
