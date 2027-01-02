@@ -8,7 +8,7 @@ from discord.ext import commands
 from discord.ui import Button, View
 
 # Demolizzen
-from demolizzen.cogs.vow._questions import GUILD_IDS, Questions
+from demolizzen.cogs.vow._questions import GUILD_IDS, WELCOME_START, Questions
 
 logger = logging.getLogger(__name__)
 
@@ -95,20 +95,33 @@ class Vow(commands.Cog):
     async def on_message(self, message: discord.Message):
         await self.questions.handle(message)
 
+    def _questions_hint(self) -> str:
+        """What new people can ask the bot; nothing while it answers no questions."""
+        if self.questions.assistant is None:
+            return ""
+        return (
+            "**Ist etwas unklar?**\n"
+            f"Erwähne mich hier mit {self.bot.user.mention} und frag, zum Beispiel "
+            "zur Bewerbung oder wo du dich anmeldest. Hier gebe ich nur öffentliche "
+            "Informationen weiter, keine Mitglieder-Themen und keine Interna der "
+            "Corporation.\n\n"
+        )
+
     @commands.Cog.listener()
     async def on_member_join(self, member: discord.Member):
         if member.guild.id in [self.access]:
-            channel = member.guild.get_channel(714908793351176319)
+            channel = member.guild.get_channel(self.questions.welcome_channel)
             if channel is not None:
                 welcome_text = (
-                    f"**__Willkommen, {member.mention}!__**\n\n"
+                    f"{WELCOME_START}{member.mention}!__**\n\n"
                     "Schön, dass du zu uns gefunden hast.\n"
                     "Um Berechtigung unseres Discord Servers zu erhalten, bitten wir dich um Folgendes:\n\n"
                     "- Stelle dich kurz vor, damit wir wissen, wer du bist.\n"
                     "- Logge dich mit deinem Hauptcharakter in unser [Auth-System](https://auth.voices-of-war.de/) ein.\n"
                     "- Aktiviere anschließend den Discord-Service im Menüpunkt [Services](https://auth.voices-of-war.de/services/) um Berechtigungen zu erhalten.\n"
-                    "**Zusätzlich für Bewerber:**"
+                    "**Zusätzlich für Bewerber:**\n"
                     "- Linke deinen Main Character im Dashboard über den CharLink damit der Bewerbungsprozess beschleunigt wird.\n\n"
+                    f"{self._questions_hint()}"
                     "Vielen Dank und viel Spaß auf unserem Server!\n\n"
                     "*Hinweis: Nicht verifizierte Nutzer können nach einiger Zeit entfernt werden.*"
                 )

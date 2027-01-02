@@ -1,10 +1,12 @@
 # Standard Library
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 # Django
 from django.test import SimpleTestCase
 
 # Demolizzen
+from demolizzen.cogs.vow._questions import DEFAULT_WELCOME_CHANNEL, WELCOME_START
 from demolizzen.cogs.vow.vow import TICKET_BUTTON_ID, Vow
 
 
@@ -36,6 +38,29 @@ class VowSetupTest(SimpleTestCase):
         Vow(bot)
 
         bot.add_view.assert_called_once()
+
+
+class VowWelcomeTest(SimpleTestCase):
+    async def greet(self, assistant):
+        cog = Vow(MagicMock(user=SimpleNamespace(id=1, mention="<@1>")))
+        cog.questions.assistant = assistant
+        cog.questions.welcome_channel = DEFAULT_WELCOME_CHANNEL
+        channel = MagicMock(send=AsyncMock())
+        member = MagicMock(mention="<@7>")
+        member.guild.id = cog.access
+        member.guild.get_channel.return_value = channel
+        await cog.on_member_join(member)
+        member.guild.get_channel.assert_called_once_with(DEFAULT_WELCOME_CHANNEL)
+        return channel.send.await_args.args[0]
+
+    async def test_greeting_says_that_the_bot_can_be_asked(self):
+        text = await self.greet(MagicMock())
+        self.assertTrue(text.startswith(WELCOME_START))
+        self.assertIn("<@1>", text)
+        self.assertLess(len(text), 2000)
+
+    async def test_greeting_does_not_promise_answers_without_a_key(self):
+        self.assertNotIn("<@1>", await self.greet(None))
 
 
 class VowTicketButtonTest(SimpleTestCase):

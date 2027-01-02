@@ -13,12 +13,22 @@ from django.test import SimpleTestCase
 from demolizzen.cogs.vow import _questions
 from demolizzen.cogs.vow._assistant import Answer, NoAnswer
 from demolizzen.cogs.vow._fuel import NoFuel
-from demolizzen.cogs.vow._questions import GUILD_IDS, Limits, Questions, per_day, split
+from demolizzen.cogs.vow._questions import (
+    DEFAULT_WELCOME_CHANNEL,
+    GUILD_IDS,
+    WELCOME_START,
+    Limits,
+    Questions,
+    channel_id,
+    per_day,
+    split,
+)
 from demolizzen.services.wiki import Page
 
 BOT = SimpleNamespace(id=1, bot=True)
 BOT_ROLE = SimpleNamespace(id=2, mention="<@&2>")
-VOW = GUILD_IDS[0]
+VOW, TEST_SERVER = GUILD_IDS
+SUPPORT = 500
 PAGES = [Page("https://wiki.example.com/a", "text")]
 
 
@@ -29,7 +39,11 @@ class QuestionsTest(SimpleTestCase):
         guild.get_member = lambda uid: object() if uid in self.members else None
         bot = MagicMock(user=BOT)
         bot.get_guild = lambda gid: guild if gid == VOW else None
-        with patch.object(_questions.config, "ANTHROPIC_API_KEY", "test-key"):
+        with (
+            patch.object(_questions.config, "ANTHROPIC_API_KEY", "test-key"),
+            patch.object(_questions.config, "VOW_SUPPORT_CHANNEL", str(SUPPORT)),
+            patch.object(_questions.config, "VOW_WELCOME_CHANNEL", None),
+        ):
             self.questions = Questions(bot)
         self.questions.wiki.pages = AsyncMock(return_value=PAGES)
         self.questions.assistant = MagicMock(
@@ -44,6 +58,8 @@ class QuestionsTest(SimpleTestCase):
         message.guild = (
             None if guild is None else SimpleNamespace(id=guild, self_role=BOT_ROLE)
         )
+        message.channel.id = SUPPORT
+        message.channel.parent_id = None
         message.role_mentions = []
         message.mentions = list(mentions)
         message.reference = None
@@ -61,10 +77,61 @@ class QuestionsTest(SimpleTestCase):
         self.assertEqual(self.sent(message), ["100 Mio"])
         allowed = message.reply.await_args.kwargs["allowed_mentions"]
         self.assertFalse(allowed.everyone or allowed.roles or allowed.users)
-        question, pages, history, fuel = self.questions.assistant.answer.await_args.args
+        question, pages, history, fuel, public = (
+            self.questions.assistant.answer.await_args.args
+        )
         self.assertEqual((question, history), ("Steuer?", []))
         self.assertEqual(pages[-1], PAGES[0])
         self.assertIsNone(fuel, "no key for the Auth")
+        self.assertFalse(public)
+
+    async def test_elsewhere_a_mention_only_gets_a_pointer(self):
+        message = self.message()
+        message.channel.id = 600
+        await self.questions.handle(message)
+        (text,) = self.sent(message)
+        self.assertIn(f"<#{SUPPORT}>", text)
+        self.questions.assistant.answer.assert_not_awaited()
+
+    async def test_a_reply_elsewhere_is_left_alone(self):
+        message = self.message("gg")  # the ping of the reply is in the mentions
+        message.channel.id = 600
+        message.reference = SimpleNamespace(
+            resolved=MagicMock(spec=discord.Message, author=BOT, content="Killmail")
+        )
+        await self.questions.handle(message)
+        message.reply.assert_not_awaited()
+
+    async def test_the_test_server_has_no_limits(self):
+        message = self.message(guild=TEST_SERVER)
+        message.channel.id = 600
+        await self.questions.handle(message)
+        self.assertEqual(self.sent(message), ["100 Mio"])
+
+    async def test_welcome_channel_is_public_and_never_reads_fuel(self):
+        self.questions.fuel = MagicMock()
+        in_thread = self.message()
+        in_thread.channel.id = 601
+        in_thread.channel.parent_id = DEFAULT_WELCOME_CHANNEL
+        in_channel = self.message()
+        in_channel.channel.id = DEFAULT_WELCOME_CHANNEL
+        for message in (in_channel, in_thread):
+            await self.questions.handle(message)
+            self.assertEqual(self.sent(message), ["100 Mio"])
+            *_, fuel, public = self.questions.assistant.answer.await_args.args
+            self.assertIsNone(fuel)
+            self.assertTrue(public)
+
+    async def test_introducing_oneself_below_the_greeting_is_no_question(self):
+        message = self.message("Hallo, ich bin neu")
+        message.channel.id = DEFAULT_WELCOME_CHANNEL
+        message.reference = SimpleNamespace(
+            resolved=MagicMock(
+                spec=discord.Message, author=BOT, content=f"{WELCOME_START}<@7>!__**"
+            )
+        )
+        await self.questions.handle(message)
+        message.reply.assert_not_awaited()
 
     async def test_the_role_of_the_bot_counts_as_mention(self):
         message = self.message("<@&2> Steuer?", mentions=())
@@ -131,7 +198,7 @@ class QuestionsTest(SimpleTestCase):
     async def test_empty_and_too_long_questions_cost_nothing(self):
         for content, answer in (
             ("<@1> ", _questions.GREETING),
-            ("x" * (_questions.MAX_QUESTION + 1), _questions.TOO_LONG),
+            ("<@1>" + "x" * (_questions.MAX_QUESTION + 1), _questions.TOO_LONG),
         ):
             message = self.message(content)
             await self.questions.handle(message)
@@ -235,6 +302,12 @@ class LimitsTest(SimpleTestCase):
         self.assertEqual(limits.refusal(3), _questions.DAY_LIMIT_REACHED)
         self.now = _questions.DAY
         self.assertIsNone(limits.refusal(3))
+
+    def test_channel_setting(self):
+        self.assertEqual(channel_id("12", 5), 12)
+        self.assertEqual(channel_id("", 5), 5)
+        with self.assertLogs(_questions.logger, "ERROR"):
+            self.assertEqual(channel_id("#support", 5), 5)
 
     def test_setting(self):
         self.assertEqual(per_day("50"), 50)
