@@ -209,6 +209,9 @@ class QuestionsTest(SimpleTestCase):
         for page in pages:
             self.assertTrue(page.url.startswith("https://"), page.url)
             self.assertTrue(page.text)
+        auth = pages[0].text
+        for app in ("taxsystem", "bpforge", "aafenrir", "onboarding", "audit/r"):
+            self.assertIn(f"https://auth.voices-of-war.de/{app}/", auth)
 
 
 class LimitsTest(SimpleTestCase):
