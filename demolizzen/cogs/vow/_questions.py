@@ -12,7 +12,8 @@ import discord
 
 # Demolizzen
 from demolizzen import config
-from demolizzen.cogs.vow._assistant import Assistant, NoAnswer
+from demolizzen.cogs.vow._assistant import Answer, Assistant, NoAnswer
+from demolizzen.cogs.vow._fuel import DEFAULT_URL, AuthFuel, NoFuel
 from demolizzen.services.wiki import Page, Wiki
 
 logger = logging.getLogger(__name__)
@@ -47,6 +48,13 @@ DAY_LIMIT_REACHED = (
 FAILED = (
     "Ich kann gerade nicht antworten. Versuch es später noch einmal "
     f"oder schau ins Wiki: <{WIKI_URL}>"
+)
+
+SENT_PRIVATELY = "Die Antwort habe ich dir als Direktnachricht geschickt."
+PRIVATE_CLOSED = (
+    "Diese Antwort darf ich dir nur als Direktnachricht schicken, du nimmst aber "
+    "keine von mir an. Erlaube Direktnachrichten von Mitgliedern dieses Servers und "
+    "frag noch einmal."
 )
 
 KNOWLEDGE_DIR = Path(__file__).parent / "knowledge"
@@ -131,6 +139,11 @@ class Questions:
         self.assistant = (
             Assistant(config.ANTHROPIC_API_KEY, config.VOW_QUESTIONS_MODEL)
             if config.ANTHROPIC_API_KEY
+            else None
+        )
+        self.fuel = (
+            AuthFuel(config.VOW_AUTH_URL or DEFAULT_URL, config.VOW_AUTH_KEY)
+            if config.VOW_AUTH_KEY
             else None
         )
         if self.assistant is None:
@@ -241,12 +254,42 @@ class Questions:
                 return
             try:
                 answer = await self.assistant.answer(
-                    question, self.own_pages + pages, await self.history(message)
+                    question,
+                    self.own_pages + pages,
+                    await self.history(message),
+                    self._fuel_of(message.author.id),
                 )
+            except NoFuel as exc:
+                answer = Answer(str(exc))
             except NoAnswer:
-                answer = FAILED
-        for part in split(answer):
+                answer = Answer(FAILED)
+        if answer.private and message.guild is not None:
+            await self._send_privately(message, answer.text)
+            return
+        for part in split(answer.text):
             await self._reply(message, part)
+
+    def _fuel_of(self, user_id: int):
+        """Reads the fuel for this member, or ``None`` if the bot has no key for it."""
+        if self.fuel is None:
+            return None
+        return lambda: self.fuel.report(self.bot.session, user_id)
+
+    async def _send_privately(self, message: discord.Message, text: str) -> None:
+        """Answer by direct message; the channel only reads that it was sent."""
+        try:
+            for part in split(text):
+                await message.author.send(
+                    part, allowed_mentions=discord.AllowedMentions.none()
+                )
+        except discord.Forbidden:
+            await self._reply(message, PRIVATE_CLOSED)
+            return
+        except discord.HTTPException as exc:
+            logger.warning("A direct message could not be sent: %s", exc)
+            await self._reply(message, FAILED)
+            return
+        await self._reply(message, SENT_PRIVATELY)
 
     @staticmethod
     async def _reply(message: discord.Message, text: str) -> None:

@@ -15,9 +15,22 @@ The module `vow` answers questions with Claude. Its sources:
   ignored, as before.
 
 Questions about the corporation are answered from these sources only, with the page named. If
-they say nothing about it, the bot says so; if they disagree, the wiki counts. The bot has no access to
-data inside the Auth and gives no information about members. General EVE questions may also be answered from Claude's own
+they say nothing about it, the bot says so; if they disagree, the wiki counts. Apart from fuel
+(below) the bot has no access to data inside the Auth, and it gives no information about members. General EVE questions may also be answered from Claude's own
 knowledge, and the answer says so.
+
+## Fuel of the corporation
+
+"Where are helium fuel blocks?" or "Which structure runs out first?" is answered with data from the
+Corporation Audit, which the bot reads through aa-voicesofwar.
+
+- Only members whose Discord account is linked in the Auth and who have the permission
+  `voicesofwar.fuel_access` there get an answer. The Auth checks this on every question.
+- The answer always comes by direct message. In the channel the bot only says that it was sent.
+- The bot can read fuel only: no other assets, wallets or members.
+
+To switch it on, set `VOW_BOT_API_KEY` and `APPS_WITH_PUBLIC_VIEWS` in the `local.py` of the Auth (see
+the changelog of aa-voicesofwar), enter the same key as `VOW_AUTH_KEY` in `.env` and restart both.
 
 ## Setup
 
@@ -41,4 +54,5 @@ knowledge, and the answer says so.
 ## What leaves the server
 
 The question, the recent messages of that conversation and the source texts go to Anthropic's API. Names
-and IDs of members are not added.
+and IDs of members are not added. For a question about fuel the fuel data of the corporation goes there
+too. The Auth receives the Discord ID of the member who asks.

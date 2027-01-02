@@ -11,7 +11,8 @@ from django.test import SimpleTestCase
 
 # Demolizzen
 from demolizzen.cogs.vow import _questions
-from demolizzen.cogs.vow._assistant import NoAnswer
+from demolizzen.cogs.vow._assistant import Answer, NoAnswer
+from demolizzen.cogs.vow._fuel import NoFuel
 from demolizzen.cogs.vow._questions import GUILD_IDS, Limits, Questions, per_day, split
 from demolizzen.services.wiki import Page
 
@@ -31,7 +32,9 @@ class QuestionsTest(SimpleTestCase):
         with patch.object(_questions.config, "ANTHROPIC_API_KEY", "test-key"):
             self.questions = Questions(bot)
         self.questions.wiki.pages = AsyncMock(return_value=PAGES)
-        self.questions.assistant = MagicMock(answer=AsyncMock(return_value="100 Mio"))
+        self.questions.assistant = MagicMock(
+            answer=AsyncMock(return_value=Answer("100 Mio"))
+        )
 
     def message(self, content="<@1> Steuer?", guild=VOW, mentions=(BOT,), author=7):
         message = MagicMock()
@@ -58,9 +61,10 @@ class QuestionsTest(SimpleTestCase):
         self.assertEqual(self.sent(message), ["100 Mio"])
         allowed = message.reply.await_args.kwargs["allowed_mentions"]
         self.assertFalse(allowed.everyone or allowed.roles or allowed.users)
-        question, pages, history = self.questions.assistant.answer.await_args.args
+        question, pages, history, fuel = self.questions.assistant.answer.await_args.args
         self.assertEqual((question, history), ("Steuer?", []))
         self.assertEqual(pages[-1], PAGES[0])
+        self.assertIsNone(fuel, "no key for the Auth")
 
     async def test_the_role_of_the_bot_counts_as_mention(self):
         message = self.message("<@&2> Steuer?", mentions=())
@@ -143,6 +147,53 @@ class QuestionsTest(SimpleTestCase):
         message = self.message()
         await self.questions.handle(message)
         self.assertEqual(self.sent(message), [_questions.FAILED])
+
+    async def test_private_answer_goes_to_the_member_only(self):
+        self.questions.assistant.answer.return_value = Answer("geheim", private=True)
+        message = self.message()
+        message.author.send = AsyncMock()
+        await self.questions.handle(message)
+        self.assertEqual(message.author.send.await_args.args, ("geheim",))
+        self.assertEqual(self.sent(message), [_questions.SENT_PRIVATELY])
+
+        message = self.message(guild=None)
+        await self.questions.handle(message)
+        self.assertEqual(self.sent(message), ["geheim"])
+
+    async def test_private_answer_stays_private_if_the_member_takes_no_messages(self):
+        self.questions.assistant.answer.return_value = Answer("geheim", private=True)
+        message = self.message()
+        message.author.send = AsyncMock(
+            side_effect=discord.Forbidden(
+                MagicMock(status=403, reason="Forbidden"), "Cannot send messages"
+            )
+        )
+        await self.questions.handle(message)
+        self.assertEqual(self.sent(message), [_questions.PRIVATE_CLOSED])
+        message = self.message()
+        message.author.send = AsyncMock(
+            side_effect=discord.HTTPException(
+                MagicMock(status=500, reason="Error"), "down"
+            )
+        )
+        with self.assertLogs(_questions.logger, "WARNING"):
+            await self.questions.handle(message)
+        self.assertEqual(self.sent(message), [_questions.FAILED])
+
+    async def test_fuel_is_read_for_the_author(self):
+        self.questions.fuel = MagicMock(report=AsyncMock(return_value="data"))
+        await self.questions.handle(self.message(author=7))
+        fuel = self.questions.assistant.answer.await_args.args[3]
+        self.assertEqual(await fuel(), "data")
+        self.questions.fuel.report.assert_awaited_once_with(
+            self.questions.bot.session, 7
+        )
+
+    async def test_refused_fuel_is_explained(self):
+        self.questions.assistant.answer.side_effect = NoFuel("kein Recht")
+        message = self.message()
+        await self.questions.handle(message)
+        self.assertEqual(self.sent(message), ["kein Recht"])
 
     async def test_missing_rights_do_not_raise(self):
         message = self.message()

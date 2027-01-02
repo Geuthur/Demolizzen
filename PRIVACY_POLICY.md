@@ -81,7 +81,7 @@ For other purposes: We may use Your information for other purposes, such as data
 We may share Your personal information in the following situations:
 
 With Service Providers: We may share Your personal information with Service Providers to monitor and analyze the use of our Service, to contact You.
-With Anthropic (Voices of War server only): when You ask the bot a question by mentioning it or by direct message, the text of Your question and the recent messages of that conversation with the bot are sent to Anthropic's Claude API to write the answer. Your Discord name and ID are not sent along.
+With Anthropic (Voices of War server only): when You ask the bot a question by mentioning it or by direct message, the text of Your question and the recent messages of that conversation with the bot are sent to Anthropic's Claude API to write the answer. Your Discord name and ID are not sent along. When You ask about the corporation's fuel, Your Discord ID is sent to the corporation's Auth server to check Your permission.
 For business transfers: We may share or transfer Your personal information in connection with, or during negotiations of, any merger, sale of Company assets, financing, or acquisition of all or a portion of Our business to another company.
 With Affiliates: We may share Your information with Our affiliates, in which case we will require those affiliates to honor this Privacy Policy. Affiliates include Our parent company and any other subsidiaries, joint venture partners or other companies that We control or that are under common control with Us.
 With business partners: We may share Your information with Our business partners to offer You certain products, services or promotions.
