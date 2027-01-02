@@ -21,6 +21,8 @@ logger = logging.getLogger(__name__)
 # Voices of War and the server the module is tested on.
 VOW_GUILD_ID = 476405195585355776
 GUILD_IDS = (VOW_GUILD_ID, 518052275076464640)
+# The post "Support Bot", where members ask.
+DEFAULT_SUPPORT_CHANNEL = 1588916033106743316
 # New people are greeted here, so everyone on the server can read it.
 DEFAULT_WELCOME_CHANNEL = 714908793351176319
 WIKI_URL = "https://wiki.voices-of-war.de"
@@ -94,7 +96,7 @@ def per_day(value: str | None) -> int:
         return DEFAULT_PER_DAY
 
 
-def channel_id(value: str | None, default: int | None = None) -> int | None:
+def channel_id(value: str | None, default: int) -> int:
     """The channel, post or thread from the setting, or the default."""
     try:
         return int(value) if value and value.strip() else default
@@ -155,7 +157,9 @@ class Questions:
         self.wiki = Wiki(WIKI_URL)
         self.own_pages = own_pages()
         self.limits = Limits(per_day(config.VOW_QUESTIONS_PER_DAY))
-        self.support_channel = channel_id(config.VOW_SUPPORT_CHANNEL)
+        self.support_channel = channel_id(
+            config.VOW_SUPPORT_CHANNEL, DEFAULT_SUPPORT_CHANNEL
+        )
         self.welcome_channel = channel_id(
             config.VOW_WELCOME_CHANNEL, DEFAULT_WELCOME_CHANNEL
         )
@@ -246,10 +250,7 @@ class Questions:
 
     def elsewhere(self) -> str:
         """Where to ask instead."""
-        support = (
-            f"<#{self.support_channel}>" if self.support_channel else "„Support Bot“"
-        )
-        return ELSEWHERE.format(support=support)
+        return ELSEWHERE.format(support=f"<#{self.support_channel}>")
 
     def question(self, message: discord.Message) -> str:
         """What was asked, without the mention of the bot."""

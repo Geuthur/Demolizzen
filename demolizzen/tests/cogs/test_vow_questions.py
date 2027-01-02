@@ -92,8 +92,6 @@ class QuestionsTest(SimpleTestCase):
         (text,) = self.sent(message)
         self.assertIn(f"<#{SUPPORT}>", text)
         self.questions.assistant.answer.assert_not_awaited()
-        self.questions.support_channel = None
-        self.assertIn("„Support Bot“", self.questions.elsewhere())
 
     async def test_a_reply_elsewhere_is_left_alone(self):
         message = self.message("gg")  # the ping of the reply is in the mentions
@@ -306,8 +304,8 @@ class LimitsTest(SimpleTestCase):
         self.assertIsNone(limits.refusal(3))
 
     def test_channel_setting(self):
-        self.assertEqual(channel_id("12"), 12)
-        self.assertIsNone(channel_id(""))
+        self.assertEqual(channel_id("12", 5), 12)
+        self.assertEqual(channel_id("", 5), 5)
         with self.assertLogs(_questions.logger, "ERROR"):
             self.assertEqual(channel_id("#support", 5), 5)
 
