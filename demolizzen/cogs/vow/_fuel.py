@@ -57,8 +57,11 @@ class AuthFuel:
                 status = response.status
                 data = await response.json() if status in (200, 403) else None
         except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
-            logger.warning("The Auth could not be asked for fuel: %r", exc)
-            raise NoFuel(UNAVAILABLE) from exc
+            # Only the kind of error: its text can hold the request with the key.
+            logger.warning(
+                "The Auth could not be asked for fuel: %s", type(exc).__name__
+            )
+            raise NoFuel(UNAVAILABLE) from None
         if status == 200 and isinstance(data, dict):
             now = datetime.now(UTC).isoformat(timespec="minutes")
             return f"Jetzt: {now}\n{json.dumps(data, ensure_ascii=False)}"

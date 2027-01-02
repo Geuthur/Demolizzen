@@ -170,6 +170,15 @@ class QuestionsTest(SimpleTestCase):
         )
         await self.questions.handle(message)
         self.assertEqual(self.sent(message), [_questions.PRIVATE_CLOSED])
+        message = self.message()
+        message.author.send = AsyncMock(
+            side_effect=discord.HTTPException(
+                MagicMock(status=500, reason="Error"), "down"
+            )
+        )
+        with self.assertLogs(_questions.logger, "WARNING"):
+            await self.questions.handle(message)
+        self.assertEqual(self.sent(message), [_questions.FAILED])
 
     async def test_fuel_is_read_for_the_author(self):
         self.questions.fuel = MagicMock(report=AsyncMock(return_value="data"))

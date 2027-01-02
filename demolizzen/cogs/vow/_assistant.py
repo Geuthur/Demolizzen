@@ -60,7 +60,7 @@ FUEL_TOOL = {
         "Fuel Blocks, Strontium und Magmatic Gas mit Menge und Ort (stocks), wann "
         "den Strukturen der Treibstoff ausgeht (structures) und was in den POS "
         "liegt (starbases). in_use heißt: liegt schon im Tank, ist also kein "
-        "Vorrat. updated ist der Stand der Daten, nenne ihn in der Antwort. Nutze "
+        "Vorrat. Was in starbases steht, ist in stocks nicht enthalten. updated ist der Stand der Daten, nenne ihn in der Antwort. Nutze "
         "es nur, wenn nach Mengen, Orten oder Restzeiten des Treibstoffs der "
         "Corporation gefragt wird, nicht für allgemeine Fragen zu Treibstoff. Die "
         "Quelle ist dann die Auth."

@@ -285,6 +285,10 @@ class Questions:
         except discord.Forbidden:
             await self._reply(message, PRIVATE_CLOSED)
             return
+        except discord.HTTPException as exc:
+            logger.warning("A direct message could not be sent: %s", exc)
+            await self._reply(message, FAILED)
+            return
         await self._reply(message, SENT_PRIVATELY)
 
     @staticmethod

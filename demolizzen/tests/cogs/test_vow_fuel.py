@@ -17,7 +17,9 @@ from demolizzen.cogs.vow._fuel import PATH, UNAVAILABLE, AuthFuel, NoFuel
 class AuthFuelTest(SimpleTestCase):
     """Asks a real local server, so that the request is a real one."""
 
-    async def ask(self, status=200, body='{"corporations": []}', headers=None):
+    async def ask(
+        self, status=200, body='{"corporations": []}', headers=None, kind="json"
+    ):
         self.requests = []
 
         async def respond(request):
@@ -25,7 +27,7 @@ class AuthFuelTest(SimpleTestCase):
             return web.Response(
                 status=status,
                 text=body,
-                content_type="application/json",
+                content_type=f"application/{kind}",
                 headers=headers,
             )
 
@@ -60,6 +62,17 @@ class AuthFuelTest(SimpleTestCase):
             ):
                 await self.ask(status, "{}", {"Location": "/login"})
             self.assertEqual(len(self.requests), 1)
+
+    async def test_key_stays_out_of_the_log(self):
+        for status in (200, 403):
+            with (
+                self.subTest(status=status),
+                self.assertLogs(_fuel.logger, "WARNING") as log,
+                self.assertRaises(NoFuel) as raised,
+            ):
+                await self.ask(status, "<html>", kind="xhtml+xml")
+            self.assertNotIn("test-key", "".join(log.output))
+            self.assertIsNone(raised.exception.__cause__)
 
     async def test_no_json_and_no_server(self):
         with self.assertLogs(_fuel.logger, "WARNING"), self.assertRaises(NoFuel):
