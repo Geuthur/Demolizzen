@@ -19,7 +19,10 @@ from demolizzen.services.wiki import Page, Wiki
 logger = logging.getLogger(__name__)
 
 # Voices of War and the server the module is tested on.
-GUILD_IDS = (476405195585355776, 518052275076464640)
+VOW_GUILD_ID = 476405195585355776
+GUILD_IDS = (VOW_GUILD_ID, 518052275076464640)
+# New people are greeted here, so everyone on the server can read it.
+DEFAULT_WELCOME_CHANNEL = 714908793351176319
 WIKI_URL = "https://wiki.voices-of-war.de"
 
 USER_LIMIT = 10
@@ -31,6 +34,9 @@ MESSAGE_LIMIT = 2000
 # A direct message is a conversation as long as nobody pauses longer than this.
 HISTORY_MESSAGES = 6
 HISTORY_AGE = timedelta(minutes=30)
+
+# How the greeting of a new member starts, see ``vow.py``.
+WELCOME_START = "**__Willkommen, "
 
 GREETING = (
     "Frag mich etwas zu Voices of War oder EVE Online, zum Beispiel: "
@@ -50,6 +56,10 @@ FAILED = (
     f"oder schau ins Wiki: <{WIKI_URL}>"
 )
 
+ELSEWHERE = (
+    "Fragen beantworte ich nur im Beitrag {support}, im Willkommensbereich oder "
+    "per Direktnachricht. Stell sie mir bitte dort."
+)
 SENT_PRIVATELY = "Die Antwort habe ich dir als Direktnachricht geschickt."
 PRIVATE_CLOSED = (
     "Diese Antwort darf ich dir nur als Direktnachricht schicken, du nimmst aber "
@@ -82,6 +92,15 @@ def per_day(value: str | None) -> int:
     except ValueError:
         logger.error("VOW_QUESTIONS_PER_DAY is not a number: %r", value)
         return DEFAULT_PER_DAY
+
+
+def channel_id(value: str | None, default: int | None = None) -> int | None:
+    """The channel, post or thread from the setting, or the default."""
+    try:
+        return int(value) if value and value.strip() else default
+    except ValueError:
+        logger.error("Not the id of a channel: %r", value)
+        return default
 
 
 def split(text: str) -> list[str]:
@@ -136,6 +155,10 @@ class Questions:
         self.wiki = Wiki(WIKI_URL)
         self.own_pages = own_pages()
         self.limits = Limits(per_day(config.VOW_QUESTIONS_PER_DAY))
+        self.support_channel = channel_id(config.VOW_SUPPORT_CHANNEL)
+        self.welcome_channel = channel_id(
+            config.VOW_WELCOME_CHANNEL, DEFAULT_WELCOME_CHANNEL
+        )
         self.assistant = (
             Assistant(config.ANTHROPIC_API_KEY, config.VOW_QUESTIONS_MODEL)
             if config.ANTHROPIC_API_KEY
@@ -154,11 +177,11 @@ class Questions:
     def is_asked(self, message: discord.Message) -> bool:
         """Whether the message is meant for the bot and comes from the right people.
 
-        On the servers of :data:`GUILD_IDS` the bot has to be mentioned. Its own
-        role counts too: it has the same name, and Discord offers both. So does
-        a reply to one of its messages. A direct message is answered only
-        for members of one of these servers: the bot is on many others, and
-        every answer costs money.
+        On the servers of :data:`GUILD_IDS` the bot has to be mentioned, or it
+        gets a reply to one of its answers. Where it does not answer questions
+        a reply is not enough: it posts other things there, like killmails. A
+        direct message is answered only for members of one of these servers: the
+        bot is on many others, and every answer costs money.
         """
         if self.assistant is None or self.bot.user is None or message.author.bot:
             return False
@@ -168,28 +191,70 @@ class Questions:
         ):
             return False
         if message.guild is not None:
-            # Not ``mentioned_in``: that is also true for @everyone.
             return message.guild.id in GUILD_IDS and (
-                self.bot.user in message.mentions
-                or message.guild.self_role in message.role_mentions
-                or self.replied(message) is not None
+                self.mentioned(message)
+                or (self.answers_in(message) and self.replied(message) is not None)
             )
         return any(
             guild is not None and guild.get_member(message.author.id) is not None
             for guild in map(self.bot.get_guild, GUILD_IDS)
         )
 
+    def mentioned(self, message: discord.Message) -> bool:
+        """Whether the text mentions the bot or its own role of the same name.
+
+        ``mentions`` alone is not enough, a reply with the ping on is in it too.
+        """
+        return (
+            self.bot.user in message.mentions
+            and any(text in message.content for text in self._own_mentions())
+        ) or message.guild.self_role in message.role_mentions
+
+    def _own_mentions(self) -> list[str]:
+        return [f"<@{self.bot.user.id}>", f"<@!{self.bot.user.id}>"]
+
     def replied(self, message: discord.Message) -> discord.Message | None:
-        """The message of the bot this one replies to, also with the ping off."""
+        """The answer of the bot this one replies to, also with the ping off.
+
+        The greeting of a new member is no answer: people reply to it to
+        introduce themselves.
+        """
         replied = message.reference.resolved if message.reference else None
-        if isinstance(replied, discord.Message) and replied.author == self.bot.user:
+        if (
+            isinstance(replied, discord.Message)
+            and replied.author == self.bot.user
+            and not replied.content.startswith(WELCOME_START)
+        ):
             return replied
         return None
+
+    def is_welcome(self, message: discord.Message) -> bool:
+        """Whether it was written where new people are greeted, threads included."""
+        return message.guild is not None and self.welcome_channel in (
+            message.channel.id,
+            getattr(message.channel, "parent_id", None),
+        )
+
+    def answers_in(self, message: discord.Message) -> bool:
+        """Whether questions are answered there; on the test server everywhere."""
+        return (
+            message.guild is None
+            or message.guild.id != VOW_GUILD_ID
+            or message.channel.id == self.support_channel
+            or self.is_welcome(message)
+        )
+
+    def elsewhere(self) -> str:
+        """Where to ask instead."""
+        support = (
+            f"<#{self.support_channel}>" if self.support_channel else "„Support Bot“"
+        )
+        return ELSEWHERE.format(support=support)
 
     def question(self, message: discord.Message) -> str:
         """What was asked, without the mention of the bot."""
         text = message.content
-        mentions = [f"<@{self.bot.user.id}>", f"<@!{self.bot.user.id}>"]
+        mentions = self._own_mentions()
         if message.guild is not None and message.guild.self_role is not None:
             mentions.append(message.guild.self_role.mention)
         for mention in mentions:
@@ -236,6 +301,9 @@ class Questions:
             )
 
     async def _answer(self, message: discord.Message) -> None:
+        if not self.answers_in(message):
+            await self._reply(message, self.elsewhere())
+            return
         question = self.question(message)
         if not question:
             await self._reply(message, GREETING)
@@ -247,6 +315,7 @@ class Questions:
         if refusal is not None:
             await self._reply(message, refusal)
             return
+        public = self.is_welcome(message)
         async with message.channel.typing():
             pages = await self.wiki.pages(self.bot.session)
             if not pages:
@@ -257,7 +326,9 @@ class Questions:
                     question,
                     self.own_pages + pages,
                     await self.history(message),
-                    self._fuel_of(message.author.id),
+                    # Everyone reads along there, so nobody gets internal data.
+                    None if public else self._fuel_of(message.author.id),
+                    public,
                 )
             except NoFuel as exc:
                 answer = Answer(str(exc))

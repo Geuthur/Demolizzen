@@ -10,7 +10,9 @@ The module `vow` answers questions with Claude. Its sources:
 ## How members ask
 
 - On the Voices of War server: mention the bot or its role of the same name, or reply to one of
-  its messages. Forum posts and threads work too.
+  its answers. It answers in two places only: the post "Support Bot" (`VOW_SUPPORT_CHANNEL`) and the
+  welcome channel (`VOW_WELCOME_CHANNEL`). Anywhere else a mention only gets a pointer to the post.
+- On the test server: everywhere.
 - By direct message, if they are a member of the Voices of War server (or of the test server in `GUILD_IDS`). Messages of anyone else are
   ignored, as before.
 
@@ -18,6 +20,12 @@ Questions about the corporation are answered from these sources only, with the p
 they say nothing about it, the bot says so; if they disagree, the wiki counts. Apart from fuel
 (below) the bot has no access to data inside the Auth, and it gives no information about members. General EVE questions may also be answered from Claude's own
 knowledge, and the answer says so.
+
+## Welcome channel
+
+People outside the corporation read along there. The bot helps with applying, signing in and everything
+that is in the public wiki or on the website. It never reads fuel data there, whoever asks. The message
+for new members says that they can ask the bot, and what it does not tell them.
 
 ## Fuel of the corporation
 

@@ -40,6 +40,9 @@ WEB_DEBUG = os.getenv("WEB_DEBUG")
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY")
 VOW_QUESTIONS_MODEL = os.getenv("VOW_QUESTIONS_MODEL") or "claude-haiku-5-5"
 VOW_QUESTIONS_PER_DAY = os.getenv("VOW_QUESTIONS_PER_DAY")
+# Where questions are answered on the corporation's server: ids of channels or posts.
+VOW_SUPPORT_CHANNEL = os.getenv("VOW_SUPPORT_CHANNEL")
+VOW_WELCOME_CHANNEL = os.getenv("VOW_WELCOME_CHANNEL")
 # Fuel stocks from the Auth; without the key the bot does not know them.
 VOW_AUTH_URL = os.getenv("VOW_AUTH_URL")
 VOW_AUTH_KEY = os.getenv("VOW_AUTH_KEY")

@@ -90,6 +90,14 @@ class AssistantTest(SimpleTestCase):
         self.assertNotIn("Steuer?", body["system"][0]["text"])
         self.assertEqual(body["messages"], [{"role": "user", "content": "Steuer?"}])
 
+    async def test_public_place_adds_rules_after_the_cached_part(self):
+        assistant = self.assistant(content=[{"type": "text", "text": "Hallo"}])
+        await assistant.answer("?", PAGES)
+        await assistant.answer("?", PAGES, public=True)
+        normal, public = (body["system"] for body in self.requests)
+        self.assertEqual(normal, public[:1])
+        self.assertIn("Willkommensbereich", public[1]["text"])
+
     TOOL_USE = [
         {"type": "thinking", "thinking": "", "signature": "s"},
         {"type": "tool_use", "id": "toolu_1", "name": "treibstoff", "input": {}},
