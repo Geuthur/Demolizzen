@@ -35,6 +35,12 @@ WEB_BASE_URL = os.getenv("WEB_BASE_URL")
 WEB_ALLOWED_HOSTS = os.getenv("WEB_ALLOWED_HOSTS")
 WEB_DEBUG = os.getenv("WEB_DEBUG")
 
+# Questions about Voices of War (module "vow"): answered by Claude from the
+# corporation's public wiki. Without a key the bot does not answer questions.
+ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY")
+VOW_QUESTIONS_MODEL = os.getenv("VOW_QUESTIONS_MODEL") or "claude-haiku-5-5"
+VOW_QUESTIONS_PER_DAY = os.getenv("VOW_QUESTIONS_PER_DAY")
+
 SETTINGS_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(SETTINGS_DIR)
 # DATA_DIR = os.path.join(ROOT_DIR, 'data')

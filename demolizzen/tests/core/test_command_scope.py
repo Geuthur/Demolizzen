@@ -27,7 +27,7 @@ CHARLIE = 3000
 MODULES = ["core", "panel", "eveonline", "ticket", "vow"]
 GLOBAL = ["bot", "panel"]
 SWITCHABLE = ["eve", "ticket"]
-VOW = ["create_ticket_button", "transport"]
+VOW = ["create_ticket_button"]
 # Modules outside the registry that belong to single servers.
 SINGLE_SERVER = ("geuthur/", "vow/", "automod/", "token/")
 DECLARED_SERVERS = re.compile(r"guild_ids\s*=\s*\[")
@@ -463,7 +463,7 @@ class StaleEntryTest(ScopeTestCase):
 
     async def test_single_server_command_is_not_run_on_another_server(self):
         await self.scope.sync_all()
-        interaction = self.stale_click("transport", BRAVO)
+        interaction = self.stale_click("create_ticket_button", BRAVO)
 
         _, run = await self.handle(interaction)
 
@@ -511,7 +511,7 @@ class ManagedCommandsTest(SimpleTestCase):
         self.assertEqual(module_key(command(bot, "ticket")), "ticket")
         self.assertIsNone(module_key(command(bot, "panel")))
         self.assertIsNone(module_key(command(bot, "bot")))
-        self.assertIsNone(module_key(command(bot, "transport")))
+        self.assertIsNone(module_key(command(bot, "create_ticket_button")))
 
     def test_no_switchable_module_declares_servers_of_its_own(self):
         # The scope overwrites guild_ids of managed commands; a declared list

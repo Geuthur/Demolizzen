@@ -7,12 +7,14 @@ Section Order:
 
 ### Added
 ### Fixed
+
 ### Changed
 ### Removed
 -->
 
 ### Added
 
+- [ADD] Voices of War: the bot answers questions when it is mentioned on the corporation's server or a member writes it a direct message, with Claude and the public wiki, the website and a description of the Auth apps as source; needs `ANTHROPIC_API_KEY` in `.env` ([docs](docs/vow-questions.md))
 - [ADD] Killmails can be posted into threads (forum posts included): `/killmail add`, `remove` and `subscription` take a channel or a thread, and the zKillboard page of the web panel lists both; an archived thread keeps its subscriptions and is opened again by the next killmail
 
 ### Changed
@@ -30,6 +32,10 @@ Section Order:
 - `/mission start`: a mission was settled by itself when the pilot had not chosen within 20 seconds; nothing is decided for the pilot any more, there are two minutes to choose, and a message that timed out says to use `/mission start` again
 - Buttons, menus, modals and commands that failed because the bot lacks a permission in the channel (e.g. "Missing Access") showed "This interaction failed" and logged a traceback; the user is now told that the bot is missing permissions
 - The ❌ button of the `/mission price` and `/shop price` lists failed in channels the bot cannot see; the message is now deleted through the interaction
+
+### Removed
+
+- [REMOVE] Voices of War: `/transport`; its links led to the freight pages that aa-voicesofwar no longer has
 
 ## [3.0.0] - 2026-11-15
 
