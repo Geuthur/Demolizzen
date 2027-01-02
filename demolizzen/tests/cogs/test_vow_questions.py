@@ -16,6 +16,7 @@ from demolizzen.cogs.vow._questions import GUILD_IDS, Limits, Questions, per_day
 from demolizzen.services.wiki import Page
 
 BOT = SimpleNamespace(id=1, bot=True)
+BOT_ROLE = SimpleNamespace(id=2, mention="<@&2>")
 VOW = GUILD_IDS[0]
 PAGES = [Page("https://wiki.example.com/a", "text")]
 
@@ -37,7 +38,10 @@ class QuestionsTest(SimpleTestCase):
         message.type = discord.MessageType.default
         message.content = content
         message.author = SimpleNamespace(id=author, bot=False)
-        message.guild = None if guild is None else SimpleNamespace(id=guild)
+        message.guild = (
+            None if guild is None else SimpleNamespace(id=guild, self_role=BOT_ROLE)
+        )
+        message.role_mentions = []
         message.mentions = list(mentions)
         message.reference = None
         message.created_at = datetime(2027, 1, 2, tzinfo=UTC)
@@ -57,6 +61,17 @@ class QuestionsTest(SimpleTestCase):
         question, pages, history = self.questions.assistant.answer.await_args.args
         self.assertEqual((question, history), ("Steuer?", []))
         self.assertEqual(pages[-1], PAGES[0])
+
+    async def test_the_role_of_the_bot_counts_as_mention(self):
+        message = self.message("<@&2> Steuer?", mentions=())
+        message.role_mentions = [BOT_ROLE]
+        await self.questions.handle(message)
+        self.assertEqual(self.questions.assistant.answer.await_args.args[0], "Steuer?")
+        other = self.message("<@&3> Steuer?", mentions=())
+        other.role_mentions = [SimpleNamespace(id=3, mention="<@&3>")]
+        other.guild.self_role = None
+        await self.questions.handle(other)
+        other.reply.assert_not_awaited()
 
     async def test_who_is_ignored(self):
         bot_author = self.message()

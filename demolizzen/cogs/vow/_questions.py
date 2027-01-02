@@ -135,12 +135,15 @@ class Questions:
         )
         if self.assistant is None:
             logger.info("ANTHROPIC_API_KEY is not set: questions are not answered.")
+        else:
+            logger.info("Questions are answered by %s.", self.assistant.model)
 
     def is_asked(self, message: discord.Message) -> bool:
         """Whether the message is meant for the bot and comes from the right people.
 
-        On the servers of :data:`GUILD_IDS` the bot has to be mentioned, a
-        reply to one of its messages counts. A direct message is answered only
+        On the servers of :data:`GUILD_IDS` the bot has to be mentioned. Its own
+        role counts too: it has the same name, and Discord offers both. So does
+        a reply to one of its messages. A direct message is answered only
         for members of one of these servers: the bot is on many others, and
         every answer costs money.
         """
@@ -154,7 +157,9 @@ class Questions:
         if message.guild is not None:
             # Not ``mentioned_in``: that is also true for @everyone.
             return message.guild.id in GUILD_IDS and (
-                self.bot.user in message.mentions or self.replied(message) is not None
+                self.bot.user in message.mentions
+                or message.guild.self_role in message.role_mentions
+                or self.replied(message) is not None
             )
         return any(
             guild is not None and guild.get_member(message.author.id) is not None
@@ -171,7 +176,10 @@ class Questions:
     def question(self, message: discord.Message) -> str:
         """What was asked, without the mention of the bot."""
         text = message.content
-        for mention in (f"<@{self.bot.user.id}>", f"<@!{self.bot.user.id}>"):
+        mentions = [f"<@{self.bot.user.id}>", f"<@!{self.bot.user.id}>"]
+        if message.guild is not None and message.guild.self_role is not None:
+            mentions.append(message.guild.self_role.mention)
+        for mention in mentions:
             text = text.replace(mention, " ")
         return text.strip()
 

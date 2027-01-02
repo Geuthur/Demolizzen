@@ -9,7 +9,8 @@ The module `vow` answers questions with Claude. Its sources:
 
 ## How members ask
 
-- On the Voices of War server: mention the bot, or reply to one of its messages.
+- On the Voices of War server: mention the bot or its role of the same name, or reply to one of
+  its messages. Forum posts and threads work too.
 - By direct message, if they are a member of the Voices of War server (or of the test server in `GUILD_IDS`). Messages of anyone else are
   ignored, as before.
 
