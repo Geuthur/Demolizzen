@@ -1,0 +1,176 @@
+# Standard Library
+from datetime import UTC, datetime
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+
+# Discord
+import discord
+
+# Django
+from django.test import SimpleTestCase
+
+# Demolizzen
+from demolizzen.cogs.vow import _questions
+from demolizzen.cogs.vow._assistant import NoAnswer
+from demolizzen.cogs.vow._questions import GUILD_IDS, Limits, Questions, per_day, split
+from demolizzen.services.wiki import Page
+
+BOT = SimpleNamespace(id=1, bot=True)
+VOW = GUILD_IDS[0]
+PAGES = [Page("https://wiki.example.com/a", "text")]
+
+
+class QuestionsTest(SimpleTestCase):
+    def setUp(self):
+        self.members = {7}
+        guild = MagicMock()
+        guild.get_member = lambda uid: object() if uid in self.members else None
+        bot = MagicMock(user=BOT)
+        bot.get_guild = lambda gid: guild if gid == VOW else None
+        with patch.object(_questions.config, "ANTHROPIC_API_KEY", "test-key"):
+            self.questions = Questions(bot)
+        self.questions.wiki.pages = AsyncMock(return_value=PAGES)
+        self.questions.assistant = MagicMock(answer=AsyncMock(return_value="100 Mio"))
+
+    def message(self, content="<@1> Steuer?", guild=VOW, mentions=(BOT,), author=7):
+        message = MagicMock()
+        message.type = discord.MessageType.default
+        message.content = content
+        message.author = SimpleNamespace(id=author, bot=False)
+        message.guild = None if guild is None else SimpleNamespace(id=guild)
+        message.mentions = list(mentions)
+        message.reference = None
+        message.created_at = datetime(2027, 1, 2, tzinfo=UTC)
+        message.reply = AsyncMock()
+        message.channel.history.return_value.flatten = AsyncMock(return_value=[])
+        return message
+
+    def sent(self, message):
+        return [call.args[0] for call in message.reply.await_args_list]
+
+    async def test_mention_is_answered_without_pinging_anyone(self):
+        message = self.message()
+        await self.questions.handle(message)
+        self.assertEqual(self.sent(message), ["100 Mio"])
+        allowed = message.reply.await_args.kwargs["allowed_mentions"]
+        self.assertFalse(allowed.everyone or allowed.roles or allowed.users)
+        question, pages, history = self.questions.assistant.answer.await_args.args
+        self.assertEqual((question, history), ("Steuer?", []))
+        self.assertEqual(pages[-1], PAGES[0])
+
+    async def test_who_is_ignored(self):
+        bot_author = self.message()
+        bot_author.author.bot = True
+        joined = self.message()
+        joined.type = discord.MessageType.new_member
+        ignored = {
+            "not mentioned": self.message(mentions=()),
+            "other server": self.message(guild=99),
+            "direct message of a stranger": self.message(guild=None, author=8),
+            "another bot": bot_author,
+            "system message": joined,
+        }
+        for name, message in ignored.items():
+            with self.subTest(name):
+                await self.questions.handle(message)
+                message.reply.assert_not_awaited()
+        self.questions.assistant.answer.assert_not_awaited()
+
+    async def test_without_key_nothing_is_answered(self):
+        self.questions.assistant = None
+        message = self.message()
+        await self.questions.handle(message)
+        message.reply.assert_not_awaited()
+
+    async def test_direct_message_of_a_member_has_its_history(self):
+        message = self.message("Und wann?", guild=None, mentions=())
+        message.channel.history.return_value.flatten.return_value = [
+            SimpleNamespace(author=BOT, content="100 Mio"),
+            SimpleNamespace(author=SimpleNamespace(id=7), content="Steuer?"),
+        ]
+        await self.questions.handle(message)
+        self.assertEqual(
+            self.questions.assistant.answer.await_args.args[2],
+            [(False, "Steuer?"), (True, "100 Mio")],
+        )
+
+    async def test_reply_to_the_bot_knows_what_it_said(self):
+        message = self.message()
+        replied = MagicMock(spec=discord.Message, author=BOT, content="100 Mio")
+        message.reference = SimpleNamespace(resolved=replied)
+        self.assertEqual(await self.questions.history(message), [(True, "100 Mio")])
+        replied.author = SimpleNamespace(id=9)
+        self.assertEqual(await self.questions.history(message), [])
+
+    async def test_empty_and_too_long_questions_cost_nothing(self):
+        for content, answer in (
+            ("<@1> ", _questions.GREETING),
+            ("x" * (_questions.MAX_QUESTION + 1), _questions.TOO_LONG),
+        ):
+            message = self.message(content)
+            await self.questions.handle(message)
+            self.assertEqual(self.sent(message), [answer])
+        self.questions.assistant.answer.assert_not_awaited()
+
+    async def test_failures_are_told(self):
+        self.questions.assistant.answer.side_effect = NoAnswer
+        message = self.message()
+        await self.questions.handle(message)
+        self.assertEqual(self.sent(message), [_questions.FAILED])
+        self.questions.wiki.pages.return_value = []
+        message = self.message()
+        await self.questions.handle(message)
+        self.assertEqual(self.sent(message), [_questions.FAILED])
+
+    async def test_missing_rights_do_not_raise(self):
+        message = self.message()
+        message.reply.side_effect = discord.Forbidden(
+            MagicMock(status=403, reason="Forbidden"), "Missing Permissions"
+        )
+        with self.assertLogs(_questions.logger, "WARNING"):
+            await self.questions.handle(message)
+
+    def test_own_pages_name_their_source(self):
+        pages = self.questions.own_pages
+        self.assertEqual(len(pages), 3)
+        for page in pages:
+            self.assertTrue(page.url.startswith("https://"), page.url)
+            self.assertTrue(page.text)
+
+
+class LimitsTest(SimpleTestCase):
+    def setUp(self):
+        self.now = 0.0
+        self.enterContext(patch.object(_questions, "_clock", lambda: self.now))
+
+    def test_member_limit_ends_after_an_hour_and_is_per_member(self):
+        limits = Limits(100)
+        for _ in range(_questions.USER_LIMIT):
+            self.assertIsNone(limits.refusal(1))
+        self.assertEqual(limits.refusal(1), _questions.USER_LIMIT_REACHED)
+        self.assertIsNone(limits.refusal(2))
+        self.now = _questions.USER_WINDOW
+        self.assertIsNone(limits.refusal(1))
+
+    def test_day_limit_counts_everyone(self):
+        limits = Limits(2)
+        self.assertIsNone(limits.refusal(1))
+        self.assertIsNone(limits.refusal(2))
+        self.assertEqual(limits.refusal(3), _questions.DAY_LIMIT_REACHED)
+        self.now = _questions.DAY
+        self.assertIsNone(limits.refusal(3))
+
+    def test_setting(self):
+        self.assertEqual(per_day("50"), 50)
+        self.assertEqual(per_day("0"), 0)
+        self.assertEqual(per_day(" "), _questions.DEFAULT_PER_DAY)
+        with self.assertLogs(_questions.logger, "ERROR"):
+            self.assertEqual(per_day("viele"), _questions.DEFAULT_PER_DAY)
+
+
+class SplitTest(SimpleTestCase):
+    def test_long_answers_are_cut_at_line_ends(self):
+        text = "a" * 1500 + "\n" + "b" * 1500
+        self.assertEqual(split(text), ["a" * 1500, "b" * 1500])
+        self.assertEqual([len(p) for p in split("x" * 4500)], [2000, 2000, 500])
+        self.assertEqual(split("kurz"), ["kurz"])

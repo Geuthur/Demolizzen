@@ -7,6 +7,9 @@ import discord
 from discord.ext import commands
 from discord.ui import Button, View
 
+# Demolizzen
+from demolizzen.cogs.vow._questions import GUILD_IDS, Questions
+
 logger = logging.getLogger(__name__)
 
 # Buttons already posted in the server carry this id; it must not change.
@@ -24,6 +27,7 @@ class Vow(commands.Cog):
         self.alias = "vow"
         self.access = 476405195585355776
         self._view_registered = False
+        self.questions = Questions(bot)
         try:
             asyncio.get_running_loop()
         except RuntimeError:
@@ -71,50 +75,7 @@ class Vow(commands.Cog):
                 # Same path as the ticket module's own "Open ticket" button.
                 await ticket_cog.actions.start_open(interaction)
 
-    @commands.slash_command(guild_ids=[476405195585355776, 518052275076464640])
-    @commands.guild_only()
-    @commands.cooldown(
-        5, 600, commands.BucketType.user
-    )  # 3 Mal alle 10 Minuten pro Benutzer
-    async def transport(self, ctx: discord.ApplicationContext):
-        """
-        Get Information about Sector Transport
-        """
-        await ctx.defer()
-
-        button1 = Button(
-            label="Contracts",
-            url="https://auth.voices-of-war.de/voicesofwar/freight/current_contracts",
-            style=discord.ButtonStyle.green,
-            emoji="📜",
-        )
-        button2 = Button(
-            label="Routecalc",
-            url="https://auth.voices-of-war.de/voicesofwar/freight/calc",
-            style=discord.ButtonStyle.green,
-            emoji="🚚",
-        )
-        button3 = Button(
-            label="Courier Rates",
-            url="https://auth.voices-of-war.de/voicesofwar/freight/rates",
-            style=discord.ButtonStyle.green,
-            emoji="💰",
-        )
-        button4 = Button(
-            label="FAQ",
-            url="https://auth.voices-of-war.de/voicesofwar/freight/index",
-            style=discord.ButtonStyle.green,
-            emoji="📕",
-        )
-
-        view = View()
-        view.add_item(button1)
-        view.add_item(button2)
-        view.add_item(button3)
-        view.add_item(button4)
-        await ctx.respond("Was genau möchtest du wissen?", view=view)
-
-    @commands.slash_command(guild_ids=[476405195585355776, 518052275076464640])
+    @commands.slash_command(guild_ids=list(GUILD_IDS))
     @commands.is_owner()
     async def create_ticket_button(self, ctx: discord.ApplicationContext):
         """Create a persistent ticket button."""
@@ -129,6 +90,10 @@ class Vow(commands.Cog):
     # ---------------------------- Listener ----------------------------
     # ---------------------------- Listener ----------------------------
     # ---------------------------- Listener ----------------------------
+
+    @commands.Cog.listener()
+    async def on_message(self, message: discord.Message):
+        await self.questions.handle(message)
 
     @commands.Cog.listener()
     async def on_member_join(self, member: discord.Member):
